@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OUTSIDER Timeline Studio - 時系列まとめツール</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            slatebg: '#0b101b',
+            panel: '#121927',
+            panelHover: '#192235',
+            borderDark: '#233047',
+            accent: '#38bdf8',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #0b101b;
+      color: #e2e8f0;
+      font-family: "Noto Sans JP", "Inter", sans-serif;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b101b; }
+    ::-webkit-scrollbar-thumb { background: #233047; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+    .dragging { opacity: 0.45; border: 1px dashed #38bdf8 !important; }
+    .drag-over { border-top: 2px solid #38bdf8 !important; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- ==================== TOP HEADER ==================== -->
+  <header class="h-14 bg-panel border-b border-borderDark px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center shrink-0">
+        <span class="text-cyan-300 font-bold text-sm">OT</span>
+      </div>
+      <div class="hidden sm:block leading-tight">
+        <h1 class="text-sm font-semibold tracking-wide text-slate-100">OUTSIDER Timeline Studio</h1>
+        <p class="text-[10px] text-slate-400">IndexedDB 自動保存・時系列整理ツール</p>
+      </div>
+      <div class="h-6 w-px bg-borderDark mx-1 hidden sm:block"></div>
+      <div class="flex items-center gap-1.5 min-w-0">
+        <select id="projectSelect" class="bg-slatebg border border-borderDark text-slate-100 text-xs sm:text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-400 max-w-[160px] sm:max-w-[240px] truncate"></select>
+        <button id="btnNewProject" class="p-1.5 rounded-lg bg-panelHover hover:bg-cyan-500/20 border border-borderDark hover:border-cyan-400/50 text-cyan-300 text-xs px-2 transition">
+          ＋新規
+        </button>
+        <button id="btnRenameProject" class="p-1.5 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-slate-300 text-xs px-2 transition hidden md:inline-block">
+          名前変更
+        </button>
+        <button id="btnDeleteProject" class="p-1.5 rounded-lg bg-panelHover hover:bg-rose-500/20 border border-borderDark hover:border-rose-400/50 text-rose-300 text-xs px-2 transition">
+          削除
+        </button>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div class="relative">
+        <button id="btnMenuExport" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-slate-200 text-xs sm:text-sm transition">
+          <span>共有・出力 ▾</span>
+        </button>
+        <div id="exportDropdown" class="hidden absolute right-0 mt-1.5 w-56 bg-panel border border-borderDark rounded-xl shadow-2xl py-1.5 z-50">
+          <button id="btnExportJSON" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 transition flex flex-col">
+            <span class="font-medium">JSON 書き出し（完全版）</span>
+            <span class="text-[10px] text-slate-400">全データ込みでバックアップ・共有</span>
+          </button>
+          <button id="btnImportJSON" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 transition flex flex-col">
+            <span class="font-medium">JSON 読み込み</span>
+            <span class="text-[10px] text-slate-400">保存した時系列データを復元</span>
+          </button>
+          <div class="my-1 border-t border-borderDark"></div>
+          <button id="btnExportTXT" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 transition flex flex-col">
+            <span class="font-medium">テキスト出力（.txt）</span>
+            <span class="text-[10px] text-slate-400">そのまま読める年表形式</span>
+          </button>
+        </div>
+      </div>
+      <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" />
+    </div>
+  </header>
+
+  <!-- ==================== NAVIGATION TABS ==================== -->
+  <nav class="h-10 bg-slatebg border-b border-borderDark px-3 sm:px-5 flex items-center gap-1 shrink-0 overflow-x-auto">
+    <button data-tab="editor" class="tab-btn px-3.5 py-1.5 rounded-t-lg text-xs sm:text-sm font-medium border-b-2 border-cyan-400 text-cyan-200 bg-panel/60 transition whitespace-nowrap">
+      🕒 時系列編集
+    </button>
+    <button data-tab="overview" class="tab-btn px-3.5 py-1.5 rounded-t-lg text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition whitespace-nowrap">
+      📜 全体年表プレビュー
+    </button>
+    <button data-tab="characters" class="tab-btn px-3.5 py-1.5 rounded-t-lg text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition whitespace-nowrap">
+      👤 キャラ・タグ管理
+    </button>
+    <div id="saveStatus" class="ml-auto text-[11px] text-slate-500 hidden sm:flex items-center gap-1.5 whitespace-nowrap">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>自動保存済み
+    </div>
+  </nav>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 overflow-hidden relative">
+
+    <!-- 1. TIMELINE EDITOR VIEW -->
+    <section id="view-editor" class="tab-view h-full flex flex-col md:flex-row">
+      <aside class="w-full md:w-64 lg:w-72 bg-panel border-b md:border-b-0 md:border-r border-borderDark flex flex-col shrink-0 max-h-48 md:max-h-full">
+        <div class="p-3 border-b border-borderDark flex items-center justify-between">
+          <h2 class="text-xs font-semibold text-slate-300 tracking-wider uppercase">時代・章一覧（D&D並替）</h2>
+          <button id="btnAddPhase" class="px-2 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-xs transition">
+            ＋追加
+          </button>
+        </div>
+        <div id="phaseList" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
+      </aside>
+
+      <div class="flex-1 flex flex-col bg-slatebg overflow-hidden">
+        <div class="px-4 py-2.5 bg-panel/50 border-b border-borderDark flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-xs text-slate-400 shrink-0">区分名:</span>
+            <input id="currentPhaseTitle" type="text" class="bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-sm font-medium text-slate-100 focus:outline-none focus:border-cyan-400 w-44 sm:w-60" placeholder="例：過去編 / 第1章" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filterChar" class="bg-slatebg border border-borderDark rounded-lg px-2 py-1 text-xs text-slate-200">
+              <option value="all">全キャラ表示</option>
+            </select>
+            <input id="filterQuery" type="text" placeholder="キーワード絞り込み" class="bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-xs text-slate-100 w-32 sm:w-40 focus:outline-none focus:border-cyan-400" />
+            <button id="btnAddEventTop" class="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-xs font-medium transition">
+              ＋ 出来事を追加
+            </button>
+          </div>
+        </div>
+
+        <div id="eventList" class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-3 select-text"></div>
+
+        <div class="p-3 border-t border-borderDark bg-panel/30 flex justify-center shrink-0">
+          <button id="btnAddEventBottom" class="w-full max-w-md py-2 rounded-xl border border-dashed border-cyan-400/40 hover:border-cyan-400 bg-cyan-500/5 hover:bg-cyan-500/15 text-cyan-300 text-xs font-medium transition">
+            ＋ 新しい出来事・イベントを追加
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. OVERVIEW TIMELINE VIEW -->
+    <section id="view-overview" class="tab-view hidden h-full overflow-y-auto p-4 sm:p-6 select-text">
+      <div class="max-w-4xl mx-auto space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold text-slate-100">全体年表プレビュー</h2>
+            <p class="text-xs text-slate-400 mt-0.5">すべての時代・章を縦型の時系列で確認できます。</p>
+          </div>
+          <select id="overviewFilterChar" class="bg-panel border border-borderDark rounded-lg px-3 py-1.5 text-xs text-slate-200">
+            <option value="all">全キャラ表示</option>
+          </select>
+        </div>
+        <div id="overviewTimeline" class="space-y-8"></div>
+      </div>
+    </section>
+
+    <!-- 3. CHARACTERS / TAGS VIEW -->
+    <section id="view-characters" class="tab-view hidden h-full overflow-y-auto p-4 sm:p-6 select-text">
+      <div class="max-w-4xl mx-auto space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold text-slate-100">キャラクター・タグ管理</h2>
+            <p class="text-xs text-slate-400 mt-0.5">出来事に紐づけるキャラクターや勢力・重要度タグを登録できます。</p>
+          </div>
+          <button id="btnAddChar" class="px-3.5 py-2 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/60 text-cyan-200 text-xs font-medium transition">
+            ＋ キャラ・タグを追加
+          </button>
+        </div>
+        <div id="characterList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL DIALOG ==================== -->
+  <div id="modalOverlay" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-panel border border-borderDark rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4">
+      <h3 id="modalTitle" class="text-base font-semibold text-slate-100">確認</h3>
+      <div id="modalContent" class="text-sm text-slate-300 space-y-3"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="modalCancel" class="px-3.5 py-1.5 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-slate-300 text-xs transition">キャンセル</button>
+        <button id="modalOk" class="px-3.5 py-1.5 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/60 text-cyan-200 text-xs font-medium transition">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-panel border border-cyan-400/60 text-cyan-100 text-xs shadow-2xl"></div>
+
+  <script>
+    const DB_NAME = 'OutsiderTimelineStudioDB';
+    const DB_VERSION = 1;
+    const STORE_PROJECTS = 'projects';
+    const PREF_KEY = 'outsider_timeline_prefs_v1';
+    let db = null;
+    let dbAvailable = false;
+
+    function loadPrefs() {
+      try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); }
+      catch { return {}; }
+    }
+    function savePrefs(partial) {
+      try {
+        const cur = loadPrefs();
+        localStorage.setItem(PREF_KEY, JSON.stringify({ ...cur, ...partial }));
+      } catch {}
+    }
+
+    function openDB() {
+      return new Promise((resolve) => {
+        if (!('indexedDB' in window)) return resolve(null);
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_PROJECTS)) {
+            database.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = (e) => { db = e.target.result; dbAvailable = true; resolve(db); };
+        req.onerror = () => { dbAvailable = false; resolve(null); };
+      });
+    }
+    function dbGetAllProjects() {
+      return new Promise((resolve, reject) => {
+        if (!db || !dbAvailable) return resolve([]);
+        const tx = db.transaction(STORE_PROJECTS, 'readonly');
+        const req = tx.objectStore(STORE_PROJECTS).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    function dbPutProject(project) {
+      return new Promise((resolve, reject) => {
+        if (!db || !dbAvailable) return reject(new Error('IndexedDB unavailable'));
+        const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+        tx.objectStore(STORE_PROJECTS).put(project);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    function dbDeleteProject(id) {
+      return new Promise((resolve, reject) => {
+        if (!db || !dbAvailable) return resolve();
+        const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+        tx.objectStore(STORE_PROJECTS).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    const uid = () => 'id_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[m]);
+    }
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+    function setSaveStatus(mode) {
+      const el = document.getElementById('saveStatus');
+      if (!el) return;
+      if (mode === 'saving') el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>保存中...';
+      else if (mode === 'error') el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>保存エラー（JSON書出推奨）';
+      else el.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>自動保存済み';
+    }
+
+    function openModal({ title, htmlContent, okText = 'OK', cancelText = 'キャンセル', onOk }) {
+      const overlay = document.getElementById('modalOverlay');
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalContent').innerHTML = htmlContent;
+      const btnOk = document.getElementById('modalOk');
+      const btnCancel = document.getElementById('modalCancel');
+      btnOk.textContent = okText; btnCancel.textContent = cancelText;
+      overlay.classList.remove('hidden');
+      const close = () => { overlay.classList.add('hidden'); btnOk.onclick = null; btnCancel.onclick = null; };
+      btnCancel.onclick = close;
+      btnOk.onclick = () => { if (onOk && onOk() === false) return; close(); };
+    }
+
+    function createDefaultProject() {
+      const c1 = { id: 'c_yukine', name: '雪音 美玲', color: '#38bdf8' };
+      const c2 = { id: 'c_kami', name: '神代 悠', color: '#818cf8' };
+      const c3 = { id: 'c_daina', name: 'ダイナ', color: '#fb7185' };
+      return {
+        id: uid(),
+        name: 'OUTSIDER 時系列',
+        updatedAt: Date.now(),
+        characters: [c1, c2, c3],
+        phases: [
+          {
+            id: 'p_1',
+            title: '過去編・前日譚',
+            events: [
+              { id: uid(), dateLabel: '数年前', title: '異能事件の発端', location: '不明', status: 'draft', charIds: [c3.id], detail: 'ここにあとから詳細な設定や伏線を追記できます。' }
+            ]
+          },
+          {
+            id: 'p_2',
+            title: '第1章：化け物',
+            events: [
+              { id: uid(), dateLabel: 'Day 1 夕方', title: '帰り道の襲撃', location: '大学からの通学路', status: 'fixed', charIds: [c1.id, c2.id, c3.id], detail: '不穏な静寂の中、神代が美玲を逃がそうとする。' },
+              { id: uid(), dateLabel: 'Day 1 夜', title: '美玲の決意', location: '現場', status: 'fixed', charIds: [c1.id, c2.id], detail: '倒れた神代を前に、美玲が覚悟を決める。' }
+            ]
+          }
+        ]
+      };
+    }
+
+    let projects = [];
+    let currentProjectId = null;
+    let currentPhaseId = null;
+    let saveTimer = null;
+    let dirtyProject = null;
+
+    function getCurrentProject() { return projects.find(p => p.id === currentProjectId) || null; }
+    function getCurrentPhase() {
+      const p = getCurrentProject();
+      if (!p) return null;
+      return p.phases.find(ph => ph.id === currentPhaseId) || p.phases[0] || null;
+    }
+
+    async function flushSave(target = null) {
+      const p = target || dirtyProject || getCurrentProject();
+      if (!p) return;
+      p.updatedAt = Date.now();
+      savePrefs({ lastProjectId: p.id, lastPhaseId: currentPhaseId });
+      try {
+        await dbPutProject(p);
+        dirtyProject = null;
+        setSaveStatus('saved');
+      } catch (err) {
+        console.error(err);
+        setSaveStatus('error');
+        showToast('保存に失敗しました。JSON書き出しを推奨します');
+      }
+    }
+    function scheduleSave() {
+      const p = getCurrentProject();
+      if (!p) return;
+      dirtyProject = p;
+      savePrefs({ lastProjectId: p.id, lastPhaseId: currentPhaseId });
+      setSaveStatus('saving');
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => flushSave(p), 250);
+    }
+
+    const STATUS_MAP = {
+      fixed: { label: '確定', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40' },
+      draft: { label: '案・仮', cls: 'bg-amber-500/15 text-amber-300 border-amber-400/40' },
+      todo:  { label: '要確認', cls: 'bg-rose-500/15 text-rose-300 border-rose-400/40' }
+    };
+
+    function renderProjectSelect() {
+      const sel = document.getElementById('projectSelect');
+      sel.innerHTML = '';
+      projects.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id; opt.textContent = p.name;
+        if (p.id === currentProjectId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function renderFilterSelects() {
+      const p = getCurrentProject();
+      if (!p) return;
+      ['filterChar', 'overviewFilterChar'].forEach(id => {
+        const el = document.getElementById(id);
+        const prev = el.value;
+        el.innerHTML = '<option value="all">全キャラ表示</option>';
+        p.characters.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id; opt.textContent = c.name;
+          el.appendChild(opt);
+        });
+        if ([...el.options].some(o => o.value === prev)) el.value = prev;
+      });
+    }
+
+    let dragPhaseIdx = null;
+    function renderPhaseList() {
+      const p = getCurrentProject();
+      const list = document.getElementById('phaseList');
+      list.innerHTML = '';
+      if (!p) return;
+      if (!p.phases.find(ph => ph.id === currentPhaseId) && p.phases.length > 0) currentPhaseId = p.phases[0].id;
+
+      p.phases.forEach((phase, idx) => {
+        const active = phase.id === currentPhaseId;
+        const item = document.createElement('div');
+        item.draggable = true;
+        item.className = `group rounded-lg border p-2 cursor-pointer transition flex items-center justify-between gap-1 ${
+          active ? 'bg-cyan-500/15 border-cyan-400/60 text-cyan-100' : 'bg-slatebg/70 border-borderDark hover:border-slate-500 text-slate-300'
+        }`;
+        item.innerHTML = `
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <span class="text-slate-500 cursor-grab text-xs">⋮⋮</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium truncate">${escapeHtml(phase.title || '無題の区分')}</div>
+              <div class="text-[10px] text-slate-400">${phase.events.length} 件</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100">
+            <button data-act="up" class="px-1 py-0.5 text-[10px] rounded hover:bg-slate-700">▲</button>
+            <button data-act="down" class="px-1 py-0.5 text-[10px] rounded hover:bg-slate-700">▼</button>
+            <button data-act="del" class="px-1 py-0.5 text-[10px] rounded hover:bg-rose-500/30 text-rose-300">✕</button>
+          </div>
+        `;
+        item.addEventListener('click', (e) => {
+          const act = e.target.dataset.act;
+          if (act === 'up') {
+            e.stopPropagation();
+            if (idx > 0) { [p.phases[idx - 1], p.phases[idx]] = [p.phases[idx], p.phases[idx - 1]]; scheduleSave(); renderPhaseList(); renderOverview(); }
+          } else if (act === 'down') {
+            e.stopPropagation();
+            if (idx < p.phases.length - 1) { [p.phases[idx + 1], p.phases[idx]] = [p.phases[idx], p.phases[idx + 1]]; scheduleSave(); renderPhaseList(); renderOverview(); }
+          } else if (act === 'del') {
+            e.stopPropagation();
+            if (p.phases.length <= 1) return showToast('最低1つの区分が必要です');
+            openModal({
+              title: '区分を削除',
+              htmlContent: `「${escapeHtml(phase.title)}」と中の出来事を削除しますか？`,
+              okText: '削除',
+              onOk: () => {
+                p.phases.splice(idx, 1);
+                if (currentPhaseId === phase.id) currentPhaseId = p.phases[0]?.id || null;
+                scheduleSave(); renderAll();
+              }
+            });
+          } else {
+            currentPhaseId = phase.id;
+            savePrefs({ lastPhaseId: currentPhaseId });
+            renderPhaseList(); renderEventList();
+          }
+        });
+        item.addEventListener('dragstart', () => { dragPhaseIdx = idx; item.classList.add('dragging'); });
+        item.addEventListener('dragend', () => { item.classList.remove('dragging'); dragPhaseIdx = null; });
+        item.addEventListener('dragover', (e) => { e.preventDefault(); item.classList.add('drag-over'); });
+        item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+        item.addEventListener('drop', (e) => {
+          e.preventDefault(); item.classList.remove('drag-over');
+          if (dragPhaseIdx === null || dragPhaseIdx === idx) return;
+          const moved = p.phases.splice(dragPhaseIdx, 1)[0];
+          p.phases.splice(idx, 0, moved);
+          scheduleSave(); renderPhaseList(); renderOverview();
+        });
+        list.appendChild(item);
+      });
+    }
+
+    function renderEventList() {
+      const p = getCurrentProject();
+      const phase = getCurrentPhase();
+      const list = document.getElementById('eventList');
+      list.innerHTML = '';
+      if (!p || !phase) return;
+      document.getElementById('currentPhaseTitle').value = phase.title;
+
+      const charFilter = document.getElementById('filterChar').value;
+      const query = document.getElementById('filterQuery').value.trim().toLowerCase();
+
+      const filtered = phase.events.map((ev, idx) => ({ ev, idx })).filter(({ ev }) => {
+        if (charFilter !== 'all' && !(ev.charIds || []).includes(charFilter)) return false;
+        if (query) {
+          const hay = `${ev.dateLabel} ${ev.title} ${ev.location} ${ev.detail}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<div class="text-center text-slate-500 text-xs py-12">該当する出来事がありません。</div>';
+        return;
+      }
+
+      filtered.forEach(({ ev, idx }) => {
+        const card = document.createElement('div');
+        card.className = 'bg-panel border border-borderDark rounded-xl p-3 sm:p-4 space-y-2.5 hover:border-slate-600 transition';
+        ev.charIds = ev.charIds || [];
+
+        const charTagsHtml = p.characters.map(c => {
+          const active = ev.charIds.includes(c.id);
+          return `<button type="button" data-toggle-char="${c.id}" class="px-2 py-0.5 rounded-full text-[11px] border transition ${
+            active ? 'text-slate-100 border-transparent' : 'text-slate-400 border-borderDark bg-slatebg hover:border-slate-500'
+          }" style="${active ? `background:${c.color}33;border-color:${c.color};` : ''}">${escapeHtml(c.name)}</button>`;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              <span class="w-6 h-6 rounded-md bg-slatebg border border-borderDark flex items-center justify-center text-[11px] text-slate-400 shrink-0">${idx + 1}</span>
+              <input data-field="dateLabel" type="text" value="${escapeHtml(ev.dateLabel)}" placeholder="日時（例：3月12日 夜）" class="bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-xs text-cyan-200 w-36 focus:outline-none focus:border-cyan-400" />
+              <input data-field="title" type="text" value="${escapeHtml(ev.title)}" placeholder="出来事タイトル" class="bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-xs sm:text-sm font-medium text-slate-100 flex-1 min-w-[140px] focus:outline-none focus:border-cyan-400" />
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <select data-field="status" class="bg-slatebg border border-borderDark rounded-md px-2 py-1 text-[11px] text-slate-200">
+                <option value="fixed" ${ev.status === 'fixed' ? 'selected' : ''}>確定</option>
+                <option value="draft" ${ev.status === 'draft' ? 'selected' : ''}>案・仮</option>
+                <option value="todo" ${ev.status === 'todo' ? 'selected' : ''}>要確認</option>
+              </select>
+              <button data-act="up" class="px-2 py-1 rounded bg-slatebg hover:bg-slate-700 border border-borderDark text-[10px] text-slate-300">▲</button>
+              <button data-act="down" class="px-2 py-1 rounded bg-slatebg hover:bg-slate-700 border border-borderDark text-[10px] text-slate-300">▼</button>
+              <button data-act="del" class="px-2 py-1 rounded bg-slatebg hover:bg-rose-500/20 border border-borderDark text-[10px] text-rose-300">削除</button>
+            </div>
+          </div>
+
+          <textarea data-field="detail" rows="2" placeholder="出来事の詳細・伏線・メモ..." class="w-full bg-slatebg border border-borderDark rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-cyan-400 resize-y">${escapeHtml(ev.detail)}</textarea>
+
+          <div class="flex flex-wrap items-center gap-2 pt-0.5">
+            <input data-field="location" type="text" value="${escapeHtml(ev.location)}" placeholder="場所（例：学園屋上）" class="bg-slatebg/80 border border-borderDark rounded-md px-2.5 py-1 text-[11px] text-slate-200 w-44 focus:outline-none focus:border-cyan-400" />
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${charTagsHtml || '<span class="text-[11px] text-slate-500">「キャラ・タグ管理」で登録すると紐づけできます</span>'}
+            </div>
+          </div>
+        `;
+
+        card.querySelectorAll('[data-field]').forEach(el => {
+          const field = el.dataset.field;
+          const evt = (field === 'status') ? 'change' : 'input';
+          el.addEventListener(evt, (e) => { ev[field] = e.target.value; scheduleSave(); renderOverview(); });
+        });
+        card.querySelectorAll('[data-toggle-char]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const cid = btn.dataset.toggleChar;
+            if (ev.charIds.includes(cid)) ev.charIds = ev.charIds.filter(x => x !== cid);
+            else ev.charIds.push(cid);
+            scheduleSave(); renderEventList(); renderOverview();
+          });
+        });
+        card.querySelector('[data-act="up"]').addEventListener('click', () => {
+          if (idx > 0) { [phase.events[idx - 1], phase.events[idx]] = [phase.events[idx], phase.events[idx - 1]]; scheduleSave(); renderEventList(); renderOverview(); }
+        });
+        card.querySelector('[data-act="down"]').addEventListener('click', () => {
+          if (idx < phase.events.length - 1) { [phase.events[idx + 1], phase.events[idx]] = [phase.events[idx], phase.events[idx + 1]]; scheduleSave(); renderEventList(); renderOverview(); }
+        });
+        card.querySelector('[data-act="del"]').addEventListener('click', () => {
+          phase.events.splice(idx, 1); scheduleSave(); renderPhaseList(); renderEventList(); renderOverview();
+        });
+
+        list.appendChild(card);
+      });
+    }
+
+    function renderOverview() {
+      const p = getCurrentProject();
+      const wrap = document.getElementById('overviewTimeline');
+      wrap.innerHTML = '';
+      if (!p) return;
+      const charFilter = document.getElementById('overviewFilterChar').value;
+
+      p.phases.forEach(phase => {
+        const events = phase.events.filter(ev => charFilter === 'all' || (ev.charIds || []).includes(charFilter));
+        if (events.length === 0) return;
+
+        const sec = document.createElement('div');
+        sec.className = 'space-y-3';
+        sec.innerHTML = `<h3 class="text-sm font-semibold text-cyan-200 border-b border-borderDark pb-1.5">${escapeHtml(phase.title)}</h3>`;
+
+        const track = document.createElement('div');
+        track.className = 'border-l-2 border-cyan-500/40 ml-2 pl-5 space-y-4';
+
+        events.forEach(ev => {
+          const st = STATUS_MAP[ev.status] || STATUS_MAP.fixed;
+          const tags = (ev.charIds || []).map(cid => p.characters.find(c => c.id === cid)).filter(Boolean)
+            .map(c => `<span class="px-2 py-0.5 rounded-full text-[10px] border" style="background:${c.color}26;border-color:${c.color}88;color:#f8fafc">${escapeHtml(c.name)}</span>`).join('');
+
+          const node = document.createElement('div');
+          node.className = 'relative bg-panel border border-borderDark rounded-xl p-3.5 space-y-1.5';
+          node.innerHTML = `
+            <span class="absolute -left-[27px] top-4 w-3 h-3 rounded-full bg-cyan-400 border-2 border-slatebg"></span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-medium text-cyan-300">${escapeHtml(ev.dateLabel || '日時未設定')}</span>
+              <span class="text-sm font-semibold text-slate-100">${escapeHtml(ev.title || '無題の出来事')}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] border ${st.cls}">${st.label}</span>
+              ${ev.location ? `<span class="text-[11px] text-slate-400">📍 ${escapeHtml(ev.location)}</span>` : ''}
+            </div>
+            ${ev.detail ? `<p class="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">${escapeHtml(ev.detail)}</p>` : ''}
+            ${tags ? `<div class="flex flex-wrap gap-1.5 pt-1">${tags}</div>` : ''}
+          `;
+          track.appendChild(node);
+        });
+
+        sec.appendChild(track);
+        wrap.appendChild(sec);
+      });
+
+      if (!wrap.innerHTML) {
+        wrap.innerHTML = '<div class="text-center text-slate-500 text-xs py-12">表示できる出来事がありません。</div>';
+      }
+    }
+
+    function renderCharacters() {
+      const p = getCurrentProject();
+      const container = document.getElementById('characterList');
+      container.innerHTML = '';
+      if (!p) return;
+
+      p.characters.forEach((char, idx) => {
+        const card = document.createElement('div');
+        card.className = 'bg-panel border border-borderDark rounded-xl p-3.5 flex items-center justify-between gap-2';
+        card.innerHTML = `
+          <div class="flex items-center gap-2 flex-1 min-w-0">
+            <input type="color" data-color value="${char.color}" class="w-8 h-8 rounded cursor-pointer bg-transparent border-0 shrink-0" />
+            <input type="text" data-name value="${escapeHtml(char.name)}" class="bg-slatebg border border-borderDark rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-100 flex-1 min-w-0" />
+          </div>
+          <button data-del class="px-2.5 py-1 rounded-lg bg-slatebg hover:bg-rose-500/20 border border-borderDark text-rose-300 text-xs transition shrink-0">削除</button>
+        `;
+        card.querySelector('[data-color]').addEventListener('input', (e) => { char.color = e.target.value; scheduleSave(); renderEventList(); renderOverview(); });
+        card.querySelector('[data-name]').addEventListener('input', (e) => { char.name = e.target.value; scheduleSave(); renderFilterSelects(); renderEventList(); renderOverview(); });
+        card.querySelector('[data-del]').addEventListener('click', () => {
+          p.phases.forEach(ph => ph.events.forEach(ev => { ev.charIds = (ev.charIds || []).filter(id => id !== char.id); }));
+          p.characters.splice(idx, 1);
+          scheduleSave(); renderAll();
+        });
+        container.appendChild(card);
+      });
+    }
+
+    function renderAll() {
+      renderProjectSelect(); renderFilterSelects(); renderPhaseList(); renderEventList(); renderOverview(); renderCharacters();
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await openDB();
+      if (!dbAvailable) { setSaveStatus('error'); showToast('保存領域が制限されています。JSON書き出しで保存してください'); }
+
+      projects = await dbGetAllProjects();
+      if (projects.length === 0) {
+        const def = createDefaultProject();
+        try { await dbPutProject(def); } catch {}
+        projects = [def];
+      } else {
+        projects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      }
+
+      const prefs = loadPrefs();
+      const restored = projects.find(p => p.id === prefs.lastProjectId) || projects[0];
+      currentProjectId = restored.id;
+      currentPhaseId = restored.phases.find(ph => ph.id === prefs.lastPhaseId)?.id || restored.phases[0]?.id || null;
+      renderAll();
+
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+      window.addEventListener('beforeunload', () => { if (dirtyProject) flushSave(dirtyProject); });
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('border-cyan-400', 'text-cyan-200', 'bg-panel/60'); b.classList.add('border-transparent', 'text-slate-400'); });
+          btn.classList.add('border-cyan-400', 'text-cyan-200', 'bg-panel/60'); btn.classList.remove('border-transparent', 'text-slate-400');
+          document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
+          document.getElementById(`view-${tab}`).classList.remove('hidden');
+          if (tab === 'overview') renderOverview();
+        });
+      });
+
+      document.getElementById('projectSelect').addEventListener('change', (e) => {
+        flushSave();
+        currentProjectId = e.target.value;
+        currentPhaseId = getCurrentProject()?.phases[0]?.id || null;
+        savePrefs({ lastProjectId: currentProjectId, lastPhaseId: currentPhaseId });
+        renderAll();
+      });
+
+      document.getElementById('btnNewProject').addEventListener('click', () => {
+        openModal({
+          title: '新規時系列プロジェクト',
+          htmlContent: `<input id="newProjName" type="text" placeholder="例：OUTSIDER - ルートB" class="w-full bg-slatebg border border-borderDark rounded-lg px-3 py-2 text-sm text-slate-100" />`,
+          okText: '作成',
+          onOk: async () => {
+            const name = document.getElementById('newProjName').value.trim(); if (!name) return false;
+            const np = { id: uid(), name, updatedAt: Date.now(), characters: [], phases: [{ id: uid(), title: '時代・章 1', events: [] }] };
+            try { await dbPutProject(np); } catch {}
+            projects.unshift(np); currentProjectId = np.id; currentPhaseId = np.phases[0].id;
+            savePrefs({ lastProjectId: currentProjectId, lastPhaseId: currentPhaseId });
+            renderAll(); showToast(`「${name}」を作成しました`);
+          }
+        });
+      });
+
+      document.getElementById('btnRenameProject').addEventListener('click', () => {
+        const p = getCurrentProject(); if (!p) return;
+        openModal({
+          title: 'プロジェクト名の変更',
+          htmlContent: `<input id="renProjName" type="text" value="${escapeHtml(p.name)}" class="w-full bg-slatebg border border-borderDark rounded-lg px-3 py-2 text-sm text-slate-100" />`,
+          okText: '変更',
+          onOk: () => { const name = document.getElementById('renProjName').value.trim(); if (!name) return false; p.name = name; scheduleSave(); renderProjectSelect(); }
+        });
+      });
+
+      document.getElementById('btnDeleteProject').addEventListener('click', () => {
+        if (projects.length <= 1) return showToast('最低1つのプロジェクトが必要です');
+        const p = getCurrentProject();
+        openModal({
+          title: 'プロジェクト削除',
+          htmlContent: `「${escapeHtml(p.name)}」を削除しますか？`,
+          okText: '削除',
+          onOk: async () => {
+            await dbDeleteProject(p.id);
+            projects = projects.filter(x => x.id !== p.id);
+            currentProjectId = projects[0].id; currentPhaseId = projects[0].phases[0]?.id || null;
+            savePrefs({ lastProjectId: currentProjectId, lastPhaseId: currentPhaseId });
+            renderAll(); showToast('削除しました');
+          }
+        });
+      });
+
+      const expBtn = document.getElementById('btnMenuExport');
+      const expDrop = document.getElementById('exportDropdown');
+      expBtn.addEventListener('click', (e) => { e.stopPropagation(); expDrop.classList.toggle('hidden'); });
+      document.addEventListener('click', () => expDrop.classList.add('hidden'));
+
+      document.getElementById('btnExportJSON').addEventListener('click', async () => {
+        await flushSave();
+        const p = getCurrentProject(); if (!p) return;
+        const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${p.name}.json`; a.click();
+        showToast('JSONを書き出しました');
+      });
+
+      document.getElementById('btnImportJSON').addEventListener('click', () => document.getElementById('importJsonInput').click());
+      document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          if (!Array.isArray(data.phases)) throw new Error('Invalid');
+          data.id = uid(); data.updatedAt = Date.now();
+          await dbPutProject(data); projects.unshift(data); currentProjectId = data.id; currentPhaseId = data.phases[0]?.id || null;
+          savePrefs({ lastProjectId: currentProjectId, lastPhaseId: currentPhaseId });
+          renderAll(); showToast(`「${data.name}」を読み込みました`);
+        } catch { showToast('JSONの読み込みに失敗しました'); }
+        e.target.value = '';
+      });
+
+      document.getElementById('btnExportTXT').addEventListener('click', () => {
+        const p = getCurrentProject(); if (!p) return;
+        const lines = [`# ${p.name}`, ''];
+        p.phases.forEach(ph => {
+          lines.push(`=== ${ph.title} ===`);
+          ph.events.forEach(ev => {
+            const st = (STATUS_MAP[ev.status] || STATUS_MAP.fixed).label;
+            const cs = (ev.charIds || []).map(id => p.characters.find(c => c.id === id)?.name).filter(Boolean).join(', ');
+            lines.push(`[${ev.dateLabel || '日時未設定'}] ${ev.title || '無題'} (${st})${ev.location ? ' @' + ev.location : ''}`);
+            if (cs) lines.push(`  関連: ${cs}`);
+            if (ev.detail) lines.push(`  ${ev.detail}`);
+          });
+          lines.push('');
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${p.name}.txt`; a.click();
+        showToast('テキストを書き出しました');
+      });
+
+      document.getElementById('btnAddPhase').addEventListener('click', () => {
+        const p = getCurrentProject(); if (!p) return;
+        const np = { id: uid(), title: `時代・章 ${p.phases.length + 1}`, events: [] };
+        p.phases.push(np); currentPhaseId = np.id; scheduleSave(); renderPhaseList(); renderEventList();
+      });
+      document.getElementById('currentPhaseTitle').addEventListener('input', (e) => {
+        const ph = getCurrentPhase(); if (!ph) return;
+        ph.title = e.target.value; scheduleSave(); renderPhaseList(); renderOverview();
+      });
+      const addEvent = () => {
+        const ph = getCurrentPhase(); if (!ph) return;
+        ph.events.push({ id: uid(), dateLabel: '', title: '', location: '', status: 'draft', charIds: [], detail: '' });
+        scheduleSave(); renderPhaseList(); renderEventList();
+      };
+      document.getElementById('btnAddEventTop').addEventListener('click', addEvent);
+      document.getElementById('btnAddEventBottom').addEventListener('click', addEvent);
+
+      document.getElementById('filterChar').addEventListener('change', renderEventList);
+      document.getElementById('filterQuery').addEventListener('input', renderEventList);
+      document.getElementById('overviewFilterChar').addEventListener('change', renderOverview);
+
+      document.getElementById('btnAddChar').addEventListener('click', () => {
+        const p = getCurrentProject(); if (!p) return;
+        p.characters.push({ id: uid(), name: '新規キャラ', color: '#38bdf8' });
+        scheduleSave(); renderAll();
+      });
+    });
+  </script>
+</body>
+</html>
