@@ -65,6 +65,11 @@
           共有・出力 ▾
         </button>
         <div id="exportDropdown" class="hidden absolute right-0 mt-1.5 w-56 bg-panel border border-borderDark rounded-xl shadow-2xl py-1.5 z-50">
+          <button id="btnExportPNG" class="w-full text-left px-3.5 py-2 text-xs text-cyan-200 hover:bg-cyan-500/15 transition flex flex-col">
+            <span class="font-medium">画像書き出し（.png）</span>
+            <span class="text-[10px] text-slate-400">横長年表をPNG保存</span>
+          </button>
+          <div class="my-1 border-t border-borderDark"></div>
           <button id="btnExportJSON" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 transition flex flex-col">
             <span class="font-medium">JSON 書き出し（完全版）</span>
             <span class="text-[10px] text-slate-400">バックアップ・共有用</span>
@@ -242,6 +247,8 @@
       fixed: {
         label: '確定',
         dot: '#34d399',
+        canvasBg: '#062e24',
+        canvasBorder: '#34d399',
         badge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/60',
         pin: 'bg-emerald-950/75 border-emerald-400/75 hover:border-emerald-300',
         selected: 'ring-2 ring-emerald-300 shadow-lg shadow-emerald-500/25 bg-emerald-900/75'
@@ -249,6 +256,8 @@
       draft: {
         label: '案・仮',
         dot: '#fbbf24',
+        canvasBg: '#332205',
+        canvasBorder: '#fbbf24',
         badge: 'bg-amber-500/20 text-amber-200 border-amber-400/60',
         pin: 'bg-amber-950/70 border-amber-400/75 hover:border-amber-300',
         selected: 'ring-2 ring-amber-300 shadow-lg shadow-amber-500/25 bg-amber-900/70'
@@ -256,6 +265,8 @@
       todo: {
         label: '要確認',
         dot: '#fb7185',
+        canvasBg: '#380d1a',
+        canvasBorder: '#fb7185',
         badge: 'bg-rose-500/20 text-rose-200 border-rose-400/60',
         pin: 'bg-rose-950/75 border-rose-400/75 hover:border-rose-300',
         selected: 'ring-2 ring-rose-300 shadow-lg shadow-rose-500/25 bg-rose-900/75'
@@ -263,6 +274,8 @@
       if: {
         label: '保留・IF',
         dot: '#c084fc',
+        canvasBg: '#26103d',
+        canvasBorder: '#c084fc',
         badge: 'bg-purple-500/20 text-purple-200 border-purple-400/60',
         pin: 'bg-purple-950/75 border-purple-400/75 hover:border-purple-300',
         selected: 'ring-2 ring-purple-300 shadow-lg shadow-purple-500/25 bg-purple-900/75'
@@ -358,8 +371,7 @@
       if (c.baseAge === null) return null;
       const age = c.baseAge + toYears(ev);
       if (age < 0) return `誕生前（約${Math.ceil(age)}歳）`;
-      const floored = Math.floor(age);
-      return `${floored}歳`;
+      return `${Math.floor(age)}歳`;
     }
 
     function abbreviateNumber(num) {
@@ -390,6 +402,18 @@
       if (!withRelative) return base;
       const rel = e.offsetValue < 0 ? `${abbreviateNumber(Math.abs(e.offsetValue))}年前` : `${abbreviateNumber(e.offsetValue)}年後`;
       return `${base}（${rel}）`;
+    }
+
+    function getFilteredEvents(project) {
+      const filterChar = document.getElementById('filterChar').value;
+      const filterStatus = document.getElementById('filterStatus').value;
+      return project.events
+        .map(normalizeEvent)
+        .filter(ev => {
+          if (filterChar !== 'all' && !(ev.charIds || []).includes(filterChar)) return false;
+          if (filterStatus !== 'all' && (ev.status || 'draft') !== filterStatus) return false;
+          return true;
+        });
     }
 
     function createDefaultProject() {
@@ -463,15 +487,7 @@
 
     function renderTimeline(centerOnZero = false) {
       const p = getProject(); if (!p) return;
-      const filterChar = document.getElementById('filterChar').value;
-      const filterStatus = document.getElementById('filterStatus').value;
-      const events = p.events
-        .map(normalizeEvent)
-        .filter(ev => {
-          if (filterChar !== 'all' && !(ev.charIds || []).includes(filterChar)) return false;
-          if (filterStatus !== 'all' && (ev.status || 'draft') !== filterStatus) return false;
-          return true;
-        });
+      const events = getFilteredEvents(p);
       document.getElementById('pinCountLabel').textContent = `${events.length} ピン（全${p.events.length}件）`;
 
       const years = events.map(toYears);
@@ -549,6 +565,147 @@
 
       const scrollEl = document.getElementById('timelineScroll');
       if (centerOnZero) scrollEl.scrollLeft = Math.max(0, zeroX - scrollEl.clientWidth / 2);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function exportTimelinePNG() {
+      const p = getProject(); if (!p) return;
+      const events = getFilteredEvents(p);
+      const years = events.map(toYears);
+      const minY = Math.min(-2, ...years);
+      const maxY = Math.max(2, ...years);
+
+      const PX_PER_YEAR = 260;
+      const PAD_X = 280;
+      const width = Math.max(1200, Math.ceil((maxY - minY) * PX_PER_YEAR + PAD_X * 2));
+      const height = 660;
+      const scale = 2;
+
+      const c = document.createElement('canvas');
+      c.width = width * scale;
+      c.height = height * scale;
+      const ctx = c.getContext('2d');
+      ctx.scale(scale, scale);
+
+      // 背景
+      ctx.fillStyle = '#070c16';
+      ctx.fillRect(0, 0, width, height);
+
+      // ヘッダー帯
+      ctx.fillStyle = '#121927';
+      ctx.fillRect(0, 0, width, 68);
+      ctx.strokeStyle = '#233047';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, 68); ctx.lineTo(width, 68); ctx.stroke();
+
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = 'bold 20px "Noto Sans JP", sans-serif';
+      ctx.fillText(`${p.name} — 年表（0年基準）`, 28, 41);
+
+      // 凡例
+      let lx = width - 460;
+      Object.values(STATUS_STYLES).forEach(st => {
+        ctx.fillStyle = st.dot;
+        ctx.beginPath(); ctx.arc(lx, 35, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '13px "Noto Sans JP", sans-serif';
+        ctx.fillText(st.label, lx + 14, 40);
+        lx += 105;
+      });
+
+      const axisY = height / 2 + 18;
+      const zeroX = (-minY) * PX_PER_YEAR + PAD_X;
+
+      // 横軸
+      ctx.strokeStyle = '#233047';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(40, axisY); ctx.lineTo(width - 40, axisY); ctx.stroke();
+
+      // 0年基準線
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(zeroX, 90); ctx.lineTo(zeroX, height - 30); ctx.stroke();
+      roundRect(ctx, zeroX - 66, 84, 132, 28, 14);
+      ctx.fillStyle = '#082f49'; ctx.fill();
+      ctx.strokeStyle = '#38bdf8'; ctx.stroke();
+      ctx.fillStyle = '#bae6fd';
+      ctx.font = 'bold 12px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('0年：事件開始', zeroX, 103);
+      ctx.textAlign = 'left';
+
+      // ピン描画
+      const sortedForLane = [...events].sort((a, b) => toYears(a) - toYears(b));
+      const bucketCount = {};
+      sortedForLane.forEach((ev, idx) => {
+        const y = toYears(ev);
+        const bucket = Math.round(y * 8);
+        const lane = bucketCount[bucket] || 0;
+        bucketCount[bucket] = lane + 1;
+
+        const st = STATUS_STYLES[ev.status] || STATUS_STYLES.draft;
+        const x = zeroX + y * PX_PER_YEAR;
+        const isTop = (idx + lane) % 2 === 0;
+        const cardW = 228;
+        const cardH = 104;
+        const cardX = x - cardW / 2;
+        const stepY = 124 + Math.min(lane, 2) * 32;
+        const cardY = isTop ? (axisY - 24 - stepY) : (axisY + 24 + Math.min(lane, 2) * 32);
+
+        // 接続線
+        ctx.strokeStyle = st.canvasBorder;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, axisY);
+        ctx.lineTo(x, isTop ? cardY + cardH : cardY);
+        ctx.stroke();
+
+        // 軸上の丸
+        ctx.fillStyle = st.dot;
+        ctx.beginPath(); ctx.arc(x, axisY, 5, 0, Math.PI * 2); ctx.fill();
+
+        // カード
+        roundRect(ctx, cardX, cardY, cardW, cardH, 12);
+        ctx.fillStyle = st.canvasBg; ctx.fill();
+        ctx.strokeStyle = st.canvasBorder; ctx.lineWidth = 1.5; ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 12px "Noto Sans JP", sans-serif';
+        ctx.fillText(`${formatOffsetLabel(ev, false)}  [${st.label}]`, cardX + 12, cardY + 22);
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 14px "Noto Sans JP", sans-serif';
+        ctx.fillText((ev.title || '無題のピン').slice(0, 15), cardX + 12, cardY + 46);
+
+        const charsText = (ev.charIds || []).map(id => p.characters.find(c => c.id === id)).filter(Boolean)
+          .map(c => {
+            const age = calcAgeAtEvent(c, ev);
+            return age ? `${c.name}(${age})` : c.name;
+          }).join(' / ');
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '11px "Noto Sans JP", sans-serif';
+        ctx.fillText((charsText || ev.dateLabel || ev.location || '').slice(0, 26), cardX + 12, cardY + 72);
+
+        if (ev.location) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText(`@${ev.location}`.slice(0, 24), cardX + 12, cardY + 92);
+        }
+      });
+
+      const a = document.createElement('a');
+      a.href = c.toDataURL('image/png');
+      a.download = `${p.name}_年表.png`;
+      a.click();
+      showToast('PNG画像を書き出しました');
     }
 
     function applyDetailStatusStyle(status) {
@@ -839,6 +996,8 @@
       const expBtn = document.getElementById('btnMenuExport'), expDrop = document.getElementById('exportDropdown');
       expBtn.addEventListener('click', (e) => { e.stopPropagation(); expDrop.classList.toggle('hidden'); });
       document.addEventListener('click', () => expDrop.classList.add('hidden'));
+
+      document.getElementById('btnExportPNG').addEventListener('click', exportTimelinePNG);
 
       document.getElementById('btnExportJSON').addEventListener('click', async () => {
         await flushSave();
