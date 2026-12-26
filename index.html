@@ -142,16 +142,16 @@
   <main class="flex-1 flex flex-col overflow-hidden">
 
     <!-- TOP: HORIZONTAL SCROLL TIMELINE -->
-    <section class="h-[52%] min-h-[240px] relative border-b border-borderDark bg-[#070c16] flex flex-col overflow-hidden">
+    <section class="h-[54%] min-h-[260px] relative border-b border-borderDark bg-[#070c16] flex flex-col overflow-hidden">
       <div class="px-4 py-1.5 bg-panel/60 border-b border-borderDark/70 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
         <span>← 過去（−） ｜ <strong class="text-cyan-300">0年：事件（本編）開始</strong> ｜ 未来（＋） →</span>
         <span id="pinCountLabel">0 ピン</span>
       </div>
 
-      <div id="timelineScroll" class="flex-1 overflow-x-auto overflow-y-hidden tl-grid relative flex items-center">
-        <div id="timelineCanvas" class="relative h-full flex items-center">
-          <div class="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[2px] bg-borderDark pointer-events-none"></div>
-          <div id="timelinePins" class="relative h-full"></div>
+      <div id="timelineScroll" class="flex-1 overflow-auto tl-grid relative">
+        <div id="timelineCanvas" class="relative min-h-full">
+          <div id="timelineAxis" class="absolute left-0 right-0 h-[2px] bg-borderDark pointer-events-none z-10"></div>
+          <div id="timelinePins" class="relative w-full h-full"></div>
         </div>
       </div>
     </section>
@@ -250,8 +250,8 @@
         canvasBg: '#062e24',
         canvasBorder: '#34d399',
         badge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/60',
-        pin: 'bg-emerald-950/75 border-emerald-400/75 hover:border-emerald-300',
-        selected: 'ring-2 ring-emerald-300 shadow-lg shadow-emerald-500/25 bg-emerald-900/75'
+        pin: 'bg-emerald-950/85 border-emerald-400/75 hover:border-emerald-300',
+        selected: 'ring-2 ring-emerald-300 shadow-lg shadow-emerald-500/25 bg-emerald-900/85'
       },
       draft: {
         label: '案・仮',
@@ -259,8 +259,8 @@
         canvasBg: '#332205',
         canvasBorder: '#fbbf24',
         badge: 'bg-amber-500/20 text-amber-200 border-amber-400/60',
-        pin: 'bg-amber-950/70 border-amber-400/75 hover:border-amber-300',
-        selected: 'ring-2 ring-amber-300 shadow-lg shadow-amber-500/25 bg-amber-900/70'
+        pin: 'bg-amber-950/80 border-amber-400/75 hover:border-amber-300',
+        selected: 'ring-2 ring-amber-300 shadow-lg shadow-amber-500/25 bg-amber-900/80'
       },
       todo: {
         label: '要確認',
@@ -268,8 +268,8 @@
         canvasBg: '#380d1a',
         canvasBorder: '#fb7185',
         badge: 'bg-rose-500/20 text-rose-200 border-rose-400/60',
-        pin: 'bg-rose-950/75 border-rose-400/75 hover:border-rose-300',
-        selected: 'ring-2 ring-rose-300 shadow-lg shadow-rose-500/25 bg-rose-900/75'
+        pin: 'bg-rose-950/85 border-rose-400/75 hover:border-rose-300',
+        selected: 'ring-2 ring-rose-300 shadow-lg shadow-rose-500/25 bg-rose-900/85'
       },
       if: {
         label: '保留・IF',
@@ -277,8 +277,8 @@
         canvasBg: '#26103d',
         canvasBorder: '#c084fc',
         badge: 'bg-purple-500/20 text-purple-200 border-purple-400/60',
-        pin: 'bg-purple-950/75 border-purple-400/75 hover:border-purple-300',
-        selected: 'ring-2 ring-purple-300 shadow-lg shadow-purple-500/25 bg-purple-900/75'
+        pin: 'bg-purple-950/85 border-purple-400/75 hover:border-purple-300',
+        selected: 'ring-2 ring-purple-300 shadow-lg shadow-purple-500/25 bg-purple-900/85'
       }
     };
 
@@ -416,6 +416,129 @@
         });
     }
 
+    // 衝突判定ベースのレーン配置（同年の出来事や近接ピンが被らないように自動分配）
+    function computePinLayouts(events, pxPerYear, padX, cardW, gapX = 24) {
+      const sorted = [...events].sort((a, b) => {
+        const diff = toYears(a) - toYears(b);
+        if (diff !== 0) return diff;
+        return String(a.id).localeCompare(String(b.id));
+      });
+
+      const years = sorted.map(toYears);
+      const minY = Math.min(-2, ...years);
+      const maxY = Math.max(2, ...years);
+
+      // 同じ年に複数イベントがある場合、その年のX座標を少し分散させて視認性を高める
+      const sameYearGroups = new Map();
+      sorted.forEach(ev => {
+        const key = `${ev.unit}:${ev.offsetValue}`;
+        if (!sameYearGroups.has(key)) sameYearGroups.set(key, []);
+        sameYearGroups.get(key).push(ev);
+      });
+
+      const zeroX = (-minY) * pxPerYear + padX;
+      const topLaneEnds = [];    // 各上段レーンの占有右端X
+      const bottomLaneEnds = []; // 各下段レーンの占有右端X
+      const layouts = new Map();
+      let maxTopLane = 0;
+      let maxBottomLane = 0;
+
+      // まず素のX座標を算出してから、同一年のグループ内で微調整
+      const rawXMap = new Map();
+      sorted.forEach(ev => rawXMap.set(ev.id, zeroX + toYears(ev) * pxPerYear));
+
+      sameYearGroups.forEach(group => {
+        if (group.length <= 1) return;
+        const spread = Math.min(44, (cardW + gapX) * 0.22);
+        const center = (group.length - 1) / 2;
+        group.forEach((ev, i) => {
+          rawXMap.set(ev.id, rawXMap.get(ev.id) + (i - center) * spread);
+        });
+      });
+
+      let minLeft = padX * 0.5;
+      let maxRight = zeroX + (maxY - minY) * pxPerYear + padX;
+
+      sorted.forEach((ev, idx) => {
+        const x = rawXMap.get(ev.id);
+        const left = x - cardW / 2;
+        const right = x + cardW / 2;
+        minLeft = Math.min(minLeft, left - gapX);
+        maxRight = Math.max(maxRight, right + gapX);
+
+        const preferTop = idx % 2 === 0;
+        const sides = preferTop ? ['top', 'bottom'] : ['bottom', 'top'];
+        let chosenSide = 'top';
+        let chosenLane = 0;
+
+        for (const side of sides) {
+          const lanes = side === 'top' ? topLaneEnds : bottomLaneEnds;
+          let found = -1;
+          for (let l = 0; l < lanes.length; l++) {
+            if (lanes[l] + gapX <= left) {
+              found = l;
+              break;
+            }
+          }
+          if (found !== -1) {
+            chosenSide = side;
+            chosenLane = found;
+            lanes[found] = right;
+            break;
+          }
+          if (side === sides[0]) {
+            // 反対側に空きレーンがあればそちらへ逃がす
+            const otherLanes = side === 'top' ? bottomLaneEnds : topLaneEnds;
+            const otherSide = side === 'top' ? 'bottom' : 'top';
+            let otherFound = -1;
+            for (let l = 0; l < otherLanes.length; l++) {
+              if (otherLanes[l] + gapX <= left) {
+                otherFound = l;
+                break;
+              }
+            }
+            if (otherFound !== -1) {
+              chosenSide = otherSide;
+              chosenLane = otherFound;
+              otherLanes[otherFound] = right;
+              break;
+            }
+            // どちらも埋まっている場合は優先側に新レーンを追加
+            chosenSide = side;
+            chosenLane = lanes.length;
+            lanes.push(right);
+            break;
+          }
+        }
+
+        if (chosenSide === 'top') maxTopLane = Math.max(maxTopLane, chosenLane + 1);
+        else maxBottomLane = Math.max(maxBottomLane, chosenLane + 1);
+
+        layouts.set(ev.id, {
+          anchorX: zeroX + toYears(ev) * pxPerYear,
+          x,
+          side: chosenSide,
+          lane: chosenLane
+        });
+      });
+
+      const shiftX = minLeft < 40 ? (40 - minLeft) : 0;
+      const totalWidth = Math.max(1000, Math.ceil(maxRight + shiftX + 60));
+
+      layouts.forEach(item => {
+        item.anchorX += shiftX;
+        item.x += shiftX;
+      });
+
+      return {
+        zeroX: zeroX + shiftX,
+        totalWidth,
+        maxTopLane: Math.max(1, maxTopLane),
+        maxBottomLane: Math.max(1, maxBottomLane),
+        layouts
+      };
+    }
+
     function createDefaultProject() {
       const c1 = { id: 'c_yukine', name: '雪音 美玲', color: '#38bdf8', baseAge: 20 };
       const c2 = { id: 'c_kami', name: '神代 悠', color: '#818cf8', baseAge: 22 };
@@ -427,6 +550,7 @@
         characters: [c1, c2, c3],
         events: [
           { id: 'ev_past', unit: 'year', offsetValue: -5, dateLabel: '5年前', title: '異能事件の伏線', location: '不明', status: 'draft', charIds: [c3.id], detail: '本編開始より前の出来事。' },
+          { id: 'ev_same_a', unit: 'year', offsetValue: -5, dateLabel: '5年前・別視点', title: '裏側の動き', location: '地下施設', status: 'todo', charIds: [c2.id], detail: '同じ年の別イベント。' },
           { id: 'ev_w_pre', unit: 'week', offsetValue: -2, dateLabel: '2週間前', title: '前兆の噂', location: '学園周辺', status: 'todo', charIds: [c1.id, c2.id], detail: '本編2週間前の出来事。' },
           { id: 'ev_zero', unit: 'year', offsetValue: 0, dateLabel: 'Day 1', title: '事件（本編）開始', location: '大学通学路', status: 'fixed', charIds: [c1.id, c2.id, c3.id], detail: '物語の起点となる基準ピン。' },
           { id: 'ev_w_post', unit: 'week', offsetValue: 3, dateLabel: '3週間後', title: '事後調査', location: '都市部', status: 'if', charIds: [c2.id], detail: '本編3週間後のルート分岐案。' }
@@ -490,51 +614,74 @@
       const events = getFilteredEvents(p);
       document.getElementById('pinCountLabel').textContent = `${events.length} ピン（全${p.events.length}件）`;
 
-      const years = events.map(toYears);
-      const minY = Math.min(-2, ...years);
-      const maxY = Math.max(2, ...years);
-      const PX_PER_YEAR = 240;
-      const PAD = 340;
-      const zeroX = (-minY) * PX_PER_YEAR + PAD;
-      const totalWidth = Math.max(900, (maxY - minY) * PX_PER_YEAR + PAD * 2);
+      const PX_PER_YEAR = 260;
+      const PAD_X = 280;
+      const CARD_W = 216;
+      const CARD_H = 92;
+      const LANE_GAP_Y = 16;
+      const AXIS_CLEARANCE = 28;
+      const TOP_HEADER_CLEARANCE = 44;
+
+      const { zeroX, totalWidth, maxTopLane, maxBottomLane, layouts } =
+        computePinLayouts(events, PX_PER_YEAR, PAD_X, CARD_W, 28);
+
+      const axisY = TOP_HEADER_CLEARANCE + maxTopLane * (CARD_H + LANE_GAP_Y) + AXIS_CLEARANCE;
+      const totalHeight = Math.max(260, axisY + AXIS_CLEARANCE + maxBottomLane * (CARD_H + LANE_GAP_Y) + 24);
 
       const canvas = document.getElementById('timelineCanvas');
+      const axisEl = document.getElementById('timelineAxis');
       const pinsWrap = document.getElementById('timelinePins');
       canvas.style.width = `${totalWidth}px`;
+      canvas.style.height = `${totalHeight}px`;
+      axisEl.style.top = `${axisY}px`;
       pinsWrap.innerHTML = '';
 
+      // 0年基準線
       const zeroLine = document.createElement('div');
       zeroLine.className = 'absolute top-0 bottom-0 w-[2px] bg-cyan-400/80 pointer-events-none z-10';
       zeroLine.style.left = `${zeroX}px`;
       zeroLine.innerHTML = `<span class="absolute top-2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400 text-cyan-200 text-[10px] font-bold whitespace-nowrap">0年：事件開始</span>`;
       pinsWrap.appendChild(zeroLine);
 
-      const sortedForLane = [...events].sort((a, b) => toYears(a) - toYears(b));
-      const laneMap = {};
-      const bucketCount = {};
-      sortedForLane.forEach((ev, idx) => {
-        const y = toYears(ev);
-        const bucket = Math.round(y * 8);
-        const n = bucketCount[bucket] || 0;
-        bucketCount[bucket] = n + 1;
-        laneMap[ev.id] = { idx, lane: n };
-      });
-
       events.forEach((ev) => {
-        const y = toYears(ev);
-        const { idx, lane } = laneMap[ev.id];
+        const layout = layouts.get(ev.id);
         const st = STATUS_STYLES[ev.status] || STATUS_STYLES.draft;
-        const x = zeroX + y * PX_PER_YEAR;
         const isSelected = ev.id === selectedEventId;
-        const isTop = (idx + lane) % 2 === 0;
-        const offsetY = Math.min(lane, 2) * 34;
 
+        const cardTop = layout.side === 'top'
+          ? axisY - AXIS_CLEARANCE - (layout.lane + 1) * CARD_H - layout.lane * LANE_GAP_Y
+          : axisY + AXIS_CLEARANCE + layout.lane * (CARD_H + LANE_GAP_Y);
+
+        // 軸上の丸
+        const dot = document.createElement('div');
+        dot.className = 'absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full z-20 pointer-events-none';
+        dot.style.left = `${layout.anchorX}px`;
+        dot.style.top = `${axisY}px`;
+        dot.style.background = st.dot;
+        pinsWrap.appendChild(dot);
+
+        // 接続線
+        const stem = document.createElement('div');
+        stem.className = 'absolute w-[1.5px] opacity-60 pointer-events-none z-10';
+        stem.style.left = `${layout.anchorX}px`;
+        stem.style.background = st.dot;
+        if (layout.side === 'top') {
+          stem.style.top = `${cardTop + CARD_H}px`;
+          stem.style.height = `${Math.max(0, axisY - (cardTop + CARD_H))}px`;
+        } else {
+          stem.style.top = `${axisY}px`;
+          stem.style.height = `${Math.max(0, cardTop - axisY)}px`;
+        }
+        pinsWrap.appendChild(stem);
+
+        // ピンカード
         const pin = document.createElement('button');
         pin.type = 'button';
-        pin.className = `absolute -translate-x-1/2 w-52 text-left rounded-xl border p-2.5 transition z-20 ${st.pin} ${isSelected ? st.selected : ''}`;
-        pin.style.left = `${x}px`;
-        if (isTop) pin.style.bottom = `calc(50% + ${22 + offsetY}px)`;
-        else pin.style.top = `calc(50% + ${22 + offsetY}px)`;
+        pin.className = `absolute -translate-x-1/2 text-left rounded-xl border p-2.5 transition z-20 flex flex-col justify-between ${st.pin} ${isSelected ? st.selected : ''}`;
+        pin.style.left = `${layout.x}px`;
+        pin.style.top = `${cardTop}px`;
+        pin.style.width = `${CARD_W}px`;
+        pin.style.height = `${CARD_H}px`;
 
         const dots = (ev.charIds || []).map(cid => p.characters.find(c => c.id === cid)).filter(Boolean)
           .map(c => {
@@ -548,8 +695,8 @@
             <span class="font-bold text-slate-100 truncate">${escapeHtml(formatOffsetLabel(ev, false))}</span>
             <span class="px-1.5 py-0.2 rounded border text-[9px] font-medium shrink-0 ${st.badge}">${st.label}</span>
           </div>
-          <div class="text-xs font-semibold text-slate-100 truncate mt-1">${escapeHtml(ev.title || '無題のピン')}</div>
-          <div class="flex items-center justify-between mt-1.5">
+          <div class="text-xs font-semibold text-slate-100 truncate">${escapeHtml(ev.title || '無題のピン')}</div>
+          <div class="flex items-center justify-between">
             <span class="text-[10px] text-slate-300/80 truncate">${escapeHtml(ev.dateLabel || ev.location || '')}</span>
             <span class="flex items-center gap-1">${dots}</span>
           </div>
@@ -564,7 +711,10 @@
       });
 
       const scrollEl = document.getElementById('timelineScroll');
-      if (centerOnZero) scrollEl.scrollLeft = Math.max(0, zeroX - scrollEl.clientWidth / 2);
+      if (centerOnZero) {
+        scrollEl.scrollLeft = Math.max(0, zeroX - scrollEl.clientWidth / 2);
+        scrollEl.scrollTop = Math.max(0, axisY - scrollEl.clientHeight / 2);
+      }
     }
 
     function roundRect(ctx, x, y, w, h, r) {
@@ -580,14 +730,20 @@
     function exportTimelinePNG() {
       const p = getProject(); if (!p) return;
       const events = getFilteredEvents(p);
-      const years = events.map(toYears);
-      const minY = Math.min(-2, ...years);
-      const maxY = Math.max(2, ...years);
 
       const PX_PER_YEAR = 260;
       const PAD_X = 280;
-      const width = Math.max(1200, Math.ceil((maxY - minY) * PX_PER_YEAR + PAD_X * 2));
-      const height = 660;
+      const CARD_W = 228;
+      const CARD_H = 104;
+      const LANE_GAP_Y = 20;
+      const AXIS_CLEARANCE = 34;
+
+      const { zeroX, totalWidth, maxTopLane, maxBottomLane, layouts } =
+        computePinLayouts(events, PX_PER_YEAR, PAD_X, CARD_W, 32);
+
+      const width = Math.max(1200, totalWidth);
+      const axisY = 126 + maxTopLane * (CARD_H + LANE_GAP_Y) + AXIS_CLEARANCE;
+      const height = Math.max(660, axisY + AXIS_CLEARANCE + maxBottomLane * (CARD_H + LANE_GAP_Y) + 44);
       const scale = 2;
 
       const c = document.createElement('canvas');
@@ -596,7 +752,6 @@
       const ctx = c.getContext('2d');
       ctx.scale(scale, scale);
 
-      // 背景
       ctx.fillStyle = '#070c16';
       ctx.fillRect(0, 0, width, height);
 
@@ -611,7 +766,6 @@
       ctx.font = 'bold 20px "Noto Sans JP", sans-serif';
       ctx.fillText(`${p.name} — 年表（0年基準）`, 28, 41);
 
-      // 凡例
       let lx = width - 460;
       Object.values(STATUS_STYLES).forEach(st => {
         ctx.fillStyle = st.dot;
@@ -622,9 +776,6 @@
         lx += 105;
       });
 
-      const axisY = height / 2 + 18;
-      const zeroX = (-minY) * PX_PER_YEAR + PAD_X;
-
       // 横軸
       ctx.strokeStyle = '#233047';
       ctx.lineWidth = 3;
@@ -633,48 +784,38 @@
       // 0年基準線
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(zeroX, 90); ctx.lineTo(zeroX, height - 30); ctx.stroke();
-      roundRect(ctx, zeroX - 66, 84, 132, 28, 14);
+      ctx.beginPath(); ctx.moveTo(zeroX, 86); ctx.lineTo(zeroX, height - 24); ctx.stroke();
+      roundRect(ctx, zeroX - 66, 82, 132, 28, 14);
       ctx.fillStyle = '#082f49'; ctx.fill();
       ctx.strokeStyle = '#38bdf8'; ctx.stroke();
       ctx.fillStyle = '#bae6fd';
       ctx.font = 'bold 12px "Noto Sans JP", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('0年：事件開始', zeroX, 103);
+      ctx.fillText('0年：事件開始', zeroX, 101);
       ctx.textAlign = 'left';
 
-      // ピン描画
-      const sortedForLane = [...events].sort((a, b) => toYears(a) - toYears(b));
-      const bucketCount = {};
-      sortedForLane.forEach((ev, idx) => {
-        const y = toYears(ev);
-        const bucket = Math.round(y * 8);
-        const lane = bucketCount[bucket] || 0;
-        bucketCount[bucket] = lane + 1;
-
+      events.forEach((ev) => {
+        const layout = layouts.get(ev.id);
         const st = STATUS_STYLES[ev.status] || STATUS_STYLES.draft;
-        const x = zeroX + y * PX_PER_YEAR;
-        const isTop = (idx + lane) % 2 === 0;
-        const cardW = 228;
-        const cardH = 104;
-        const cardX = x - cardW / 2;
-        const stepY = 124 + Math.min(lane, 2) * 32;
-        const cardY = isTop ? (axisY - 24 - stepY) : (axisY + 24 + Math.min(lane, 2) * 32);
+        const cardX = layout.x - CARD_W / 2;
+        const cardY = layout.side === 'top'
+          ? axisY - AXIS_CLEARANCE - (layout.lane + 1) * CARD_H - layout.lane * LANE_GAP_Y
+          : axisY + AXIS_CLEARANCE + layout.lane * (CARD_H + LANE_GAP_Y);
 
         // 接続線
         ctx.strokeStyle = st.canvasBorder;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(x, axisY);
-        ctx.lineTo(x, isTop ? cardY + cardH : cardY);
+        ctx.moveTo(layout.anchorX, axisY);
+        ctx.lineTo(layout.anchorX, layout.side === 'top' ? cardY + CARD_H : cardY);
         ctx.stroke();
 
         // 軸上の丸
         ctx.fillStyle = st.dot;
-        ctx.beginPath(); ctx.arc(x, axisY, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(layout.anchorX, axisY, 5, 0, Math.PI * 2); ctx.fill();
 
         // カード
-        roundRect(ctx, cardX, cardY, cardW, cardH, 12);
+        roundRect(ctx, cardX, cardY, CARD_W, CARD_H, 12);
         ctx.fillStyle = st.canvasBg; ctx.fill();
         ctx.strokeStyle = st.canvasBorder; ctx.lineWidth = 1.5; ctx.stroke();
 
