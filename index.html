@@ -45,7 +45,7 @@
       </div>
       <div class="hidden sm:block leading-tight">
         <h1 class="text-sm font-semibold tracking-wide text-slate-100">OUTSIDER Timeline Studio</h1>
-        <p class="text-[10px] text-slate-400">0年基準・年/週対応・横スクロール年表</p>
+        <p class="text-[10px] text-slate-400">0年基準・年/週対応・年齢自動計算</p>
       </div>
       <div class="h-6 w-px bg-borderDark mx-1 hidden sm:block"></div>
       <div class="flex items-center gap-1.5 min-w-0">
@@ -76,7 +76,7 @@
           <div class="my-1 border-t border-borderDark"></div>
           <button id="btnExportTXT" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 transition flex flex-col">
             <span class="font-medium">テキスト出力（.txt）</span>
-            <span class="text-[10px] text-slate-400">年/週順の年表テキスト</span>
+            <span class="text-[10px] text-slate-400">年齢付き年表テキスト</span>
           </button>
         </div>
       </div>
@@ -188,6 +188,11 @@
           </button>
         </div>
 
+        <div id="detailAgeSummary" class="text-xs text-slate-300 bg-slatebg/70 border border-borderDark/70 rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-2">
+          <span class="text-slate-400">当時の年齢:</span>
+          <span id="detailAgeSummaryText" class="text-slate-400">キャラ未選択</span>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
             <label class="block text-[11px] text-slate-400 mb-1">出来事タイトル</label>
@@ -200,7 +205,7 @@
         </div>
 
         <div>
-          <label class="block text-[11px] text-slate-400 mb-1.5">関連キャラクター・タグ</label>
+          <label class="block text-[11px] text-slate-400 mb-1.5">関連キャラクター・タグ（クリックで選択／当時の年齢を自動計算）</label>
           <div id="detailCharTags" class="flex flex-wrap gap-1.5"></div>
         </div>
 
@@ -332,6 +337,11 @@
       ok.onclick = () => { if (onOk && onOk() === false) return; close(); };
     }
 
+    function normalizeCharacter(c) {
+      const age = c.baseAge === '' || c.baseAge === undefined || c.baseAge === null ? null : Number(c.baseAge);
+      return { ...c, baseAge: Number.isFinite(age) ? age : null };
+    }
+
     function normalizeEvent(ev) {
       const unit = ev.unit === 'week' ? 'week' : 'year';
       const val = ev.offsetValue !== undefined ? Number(ev.offsetValue) || 0 : Number(ev.yearOffset) || 0;
@@ -341,6 +351,15 @@
     function toYears(ev) {
       const e = normalizeEvent(ev);
       return e.unit === 'week' ? e.offsetValue / 52 : e.offsetValue;
+    }
+
+    function calcAgeAtEvent(char, ev) {
+      const c = normalizeCharacter(char);
+      if (c.baseAge === null) return null;
+      const age = c.baseAge + toYears(ev);
+      if (age < 0) return `誕生前（約${Math.ceil(age)}歳）`;
+      const floored = Math.floor(age);
+      return `${floored}歳`;
     }
 
     function abbreviateNumber(num) {
@@ -374,9 +393,9 @@
     }
 
     function createDefaultProject() {
-      const c1 = { id: 'c_yukine', name: '雪音 美玲', color: '#38bdf8' };
-      const c2 = { id: 'c_kami', name: '神代 悠', color: '#818cf8' };
-      const c3 = { id: 'c_daina', name: 'ダイナ', color: '#fb7185' };
+      const c1 = { id: 'c_yukine', name: '雪音 美玲', color: '#38bdf8', baseAge: 20 };
+      const c2 = { id: 'c_kami', name: '神代 悠', color: '#818cf8', baseAge: 22 };
+      const c3 = { id: 'c_daina', name: 'ダイナ', color: '#fb7185', baseAge: null };
       return {
         id: uid(),
         name: 'OUTSIDER 年表',
@@ -474,7 +493,6 @@
       zeroLine.innerHTML = `<span class="absolute top-2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400 text-cyan-200 text-[10px] font-bold whitespace-nowrap">0年：事件開始</span>`;
       pinsWrap.appendChild(zeroLine);
 
-      // 近接ピンの重なりを縦レーンで回避
       const sortedForLane = [...events].sort((a, b) => toYears(a) - toYears(b));
       const laneMap = {};
       const bucketCount = {};
@@ -503,7 +521,11 @@
         else pin.style.top = `calc(50% + ${22 + offsetY}px)`;
 
         const dots = (ev.charIds || []).map(cid => p.characters.find(c => c.id === cid)).filter(Boolean)
-          .map(c => `<span class="w-2 h-2 rounded-full inline-block" style="background:${c.color}" title="${escapeHtml(c.name)}"></span>`).join('');
+          .map(c => {
+            const ageStr = calcAgeAtEvent(c, ev);
+            const title = ageStr ? `${c.name}（${ageStr}）` : c.name;
+            return `<span class="w-2 h-2 rounded-full inline-block" style="background:${c.color}" title="${escapeHtml(title)}"></span>`;
+          }).join('');
 
         pin.innerHTML = `
           <div class="flex items-center justify-between gap-1 text-[10px]">
@@ -561,18 +583,32 @@
       document.getElementById('detailLocation').value = ev.location || '';
       document.getElementById('detailNote').value = ev.detail || '';
 
+      ev.charIds = ev.charIds || [];
+      const selectedChars = ev.charIds.map(id => p.characters.find(c => c.id === id)).filter(Boolean);
+      const ageSummaryEl = document.getElementById('detailAgeSummaryText');
+      if (selectedChars.length === 0) {
+        ageSummaryEl.className = 'text-slate-400';
+        ageSummaryEl.textContent = 'キャラ未選択（下のタグから選ぶと自動計算）';
+      } else {
+        ageSummaryEl.className = 'flex flex-wrap gap-1.5';
+        ageSummaryEl.innerHTML = selectedChars.map(c => {
+          const ageText = calcAgeAtEvent(c, ev) || '基準年齢未設定';
+          return `<span class="px-2 py-0.5 rounded-md border text-[11px] text-slate-100" style="background:${c.color}22;border-color:${c.color}88">${escapeHtml(c.name)}: <strong>${escapeHtml(ageText)}</strong></span>`;
+        }).join('');
+      }
+
       const tagsWrap = document.getElementById('detailCharTags');
       tagsWrap.innerHTML = '';
-      ev.charIds = ev.charIds || [];
       p.characters.forEach(c => {
         const active = ev.charIds.includes(c.id);
+        const ageStr = calcAgeAtEvent(c, ev);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `px-2.5 py-1 rounded-full text-xs border transition ${
           active ? 'text-slate-100' : 'text-slate-400 border-borderDark bg-slatebg hover:border-slate-500'
         }`;
         if (active) { btn.style.background = c.color + '33'; btn.style.borderColor = c.color; }
-        btn.textContent = c.name;
+        btn.textContent = ageStr ? `${c.name}（${ageStr}）` : c.name;
         btn.addEventListener('click', () => {
           if (ev.charIds.includes(c.id)) ev.charIds = ev.charIds.filter(x => x !== c.id);
           else ev.charIds.push(c.id);
@@ -676,7 +712,7 @@
         const ev = normalizeEvent(raw);
         fn(ev);
         Object.assign(raw, ev);
-        scheduleSave(); renderTimeline(false);
+        scheduleSave(); renderTimeline(false); renderDetail();
       };
       document.getElementById('detailUnit').addEventListener('change', (e) => syncDetail(ev => {
         ev.unit = e.target.value;
@@ -705,36 +741,53 @@
 
       document.getElementById('btnManageChars').addEventListener('click', () => {
         const p = getProject(); if (!p) return;
-        const rows = p.characters.map((c, i) => `
-          <div class="flex items-center gap-2">
-            <input type="color" data-c-col="${i}" value="${c.color}" class="w-7 h-7 rounded bg-transparent border-0" />
-            <input type="text" data-c-name="${i}" value="${escapeHtml(c.name)}" class="flex-1 bg-slatebg border border-borderDark rounded px-2 py-1 text-xs text-slate-100" />
-            <button type="button" data-c-del="${i}" class="px-2 py-1 rounded bg-rose-500/20 text-rose-200 text-xs">✕</button>
-          </div>
-        `).join('');
-        openModal({
-          title: 'キャラクター・タグ管理',
-          htmlContent: `<div id="charModalList" class="space-y-2">${rows}</div><button type="button" id="btnModalAddChar" class="mt-2 px-3 py-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs">＋ 追加</button>`,
-          okText: '完了',
-          onOk: () => { scheduleSave(); renderAll(false); }
-        });
-        const bindModal = () => {
-          const wrap = document.getElementById('charModalList');
-          wrap.querySelectorAll('[data-c-col]').forEach(el => el.addEventListener('input', e => { p.characters[Number(e.target.dataset.cCol)].color = e.target.value; }));
-          wrap.querySelectorAll('[data-c-name]').forEach(el => el.addEventListener('input', e => { p.characters[Number(e.target.dataset.cName)].name = e.target.value; }));
-          wrap.querySelectorAll('[data-c-del]').forEach(el => el.addEventListener('click', e => {
+        const renderCharModalContent = () => {
+          const rows = p.characters.map((raw, i) => {
+            const c = normalizeCharacter(raw);
+            p.characters[i] = c;
+            return `
+              <div class="flex items-center gap-1.5">
+                <input type="color" data-c-col="${i}" value="${c.color}" class="w-7 h-7 rounded bg-transparent border-0 shrink-0" />
+                <input type="text" data-c-name="${i}" value="${escapeHtml(c.name)}" placeholder="キャラ名" class="flex-1 min-w-0 bg-slatebg border border-borderDark rounded px-2 py-1 text-xs text-slate-100" />
+                <input type="number" data-c-age="${i}" value="${c.baseAge ?? ''}" placeholder="0年年齢" title="0年（本編開始）時点の年齢" class="w-20 bg-slatebg border border-borderDark rounded px-2 py-1 text-xs text-slate-100" />
+                <button type="button" data-c-del="${i}" class="px-2 py-1 rounded bg-rose-500/20 text-rose-200 text-xs shrink-0">✕</button>
+              </div>
+            `;
+          }).join('');
+          const wrap = document.getElementById('modalContent');
+          wrap.innerHTML = `
+            <p class="text-[11px] text-slate-400">「0年年齢」は本編開始（0年）時点の年齢です。空欄の場合は年齢計算をスキップします。</p>
+            <div id="charModalList" class="space-y-2">${rows}</div>
+            <button type="button" id="btnModalAddChar" class="mt-2 px-3 py-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs">＋ 追加</button>
+          `;
+          const list = document.getElementById('charModalList');
+          list.querySelectorAll('[data-c-col]').forEach(el => el.addEventListener('input', e => { p.characters[Number(e.target.dataset.cCol)].color = e.target.value; }));
+          list.querySelectorAll('[data-c-name]').forEach(el => el.addEventListener('input', e => { p.characters[Number(e.target.dataset.cName)].name = e.target.value; }));
+          list.querySelectorAll('[data-c-age]').forEach(el => el.addEventListener('input', e => {
+            const v = e.target.value.trim();
+            const num = Number(v);
+            p.characters[Number(e.target.dataset.cAge)].baseAge = v === '' || !Number.isFinite(num) ? null : num;
+          }));
+          list.querySelectorAll('[data-c-del]').forEach(el => el.addEventListener('click', e => {
             const idx = Number(e.target.dataset.cDel);
             const removed = p.characters[idx];
             p.events.forEach(ev => { ev.charIds = (ev.charIds || []).filter(id => id !== removed.id); });
             p.characters.splice(idx, 1);
-            document.getElementById('btnManageChars').click();
+            renderCharModalContent();
           }));
           document.getElementById('btnModalAddChar').onclick = () => {
-            p.characters.push({ id: uid(), name: '新規キャラ', color: '#38bdf8' });
-            document.getElementById('btnManageChars').click();
+            p.characters.push({ id: uid(), name: '新規キャラ', color: '#38bdf8', baseAge: null });
+            renderCharModalContent();
           };
         };
-        setTimeout(bindModal, 0);
+
+        openModal({
+          title: 'キャラクター・基準年齢管理',
+          htmlContent: '',
+          okText: '完了',
+          onOk: () => { scheduleSave(); renderAll(false); }
+        });
+        renderCharModalContent();
       });
 
       document.getElementById('projectSelect').addEventListener('change', (e) => {
@@ -811,7 +864,11 @@
         const lines = [`# ${p.name}`, ''];
         sorted.forEach(ev => {
           const st = (STATUS_STYLES[ev.status] || STATUS_STYLES.draft).label;
-          const cs = (ev.charIds || []).map(id => p.characters.find(c => c.id === id)?.name).filter(Boolean).join(', ');
+          const cs = (ev.charIds || []).map(id => p.characters.find(c => c.id === id)).filter(Boolean)
+            .map(c => {
+              const age = calcAgeAtEvent(c, ev);
+              return age ? `${c.name}(${age})` : c.name;
+            }).join(', ');
           lines.push(`[${formatOffsetLabel(ev, true)} / ${ev.dateLabel || ''}] ${ev.title || '無題'} (${st})${ev.location ? ' @' + ev.location : ''}`);
           if (cs) lines.push(`  関連: ${cs}`);
           if (ev.detail) lines.push(`  ${ev.detail}`);
