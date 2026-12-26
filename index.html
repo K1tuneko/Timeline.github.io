@@ -45,7 +45,7 @@
       </div>
       <div class="hidden sm:block leading-tight">
         <h1 class="text-sm font-semibold tracking-wide text-slate-100">OUTSIDER Timeline Studio</h1>
-        <p class="text-[10px] text-slate-400">0年基準・横スクロール年表</p>
+        <p class="text-[10px] text-slate-400">0年基準・年/週対応・横スクロール年表</p>
       </div>
       <div class="h-6 w-px bg-borderDark mx-1 hidden sm:block"></div>
       <div class="flex items-center gap-1.5 min-w-0">
@@ -76,7 +76,7 @@
           <div class="my-1 border-t border-borderDark"></div>
           <button id="btnExportTXT" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 transition flex flex-col">
             <span class="font-medium">テキスト出力（.txt）</span>
-            <span class="text-[10px] text-slate-400">年数順の年表テキスト</span>
+            <span class="text-[10px] text-slate-400">年/週順の年表テキスト</span>
           </button>
         </div>
       </div>
@@ -85,23 +85,45 @@
   </header>
 
   <!-- ==================== SUB TOOLBAR ==================== -->
-  <div class="h-11 bg-slatebg border-b border-borderDark px-3 sm:px-5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+  <div class="min-h-11 bg-slatebg border-b border-borderDark px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
     <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
-      <button id="btnAddPast" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/50 text-indigo-200 text-xs font-medium transition whitespace-nowrap">
-        ＋ 過去（−）に追加
+      <button id="btnAddPastYear" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/50 text-indigo-200 text-xs font-medium transition whitespace-nowrap">
+        ＋ 過去年（−y）
       </button>
-      <button id="btnAddFuture" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-xs font-medium transition whitespace-nowrap">
-        ＋ 未来（＋）に追加
+      <button id="btnAddFutureYear" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-xs font-medium transition whitespace-nowrap">
+        ＋ 未来年（＋y）
+      </button>
+      <button id="btnAddPastWeek" class="px-2.5 py-1 rounded-lg bg-indigo-950/70 hover:bg-indigo-900/70 border border-indigo-400/35 text-indigo-200 text-xs transition whitespace-nowrap">
+        ＋ 数週間前（−w）
+      </button>
+      <button id="btnAddFutureWeek" class="px-2.5 py-1 rounded-lg bg-cyan-950/70 hover:bg-cyan-900/70 border border-cyan-400/35 text-cyan-200 text-xs transition whitespace-nowrap">
+        ＋ 数週間後（＋w）
       </button>
       <button id="btnJumpZero" class="px-2.5 py-1 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-slate-200 text-xs transition whitespace-nowrap">
-        ◎ 0年へ移動
+        ◎ 0年へ
       </button>
-      <button id="btnSortYear" class="px-2.5 py-1 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-slate-200 text-xs transition whitespace-nowrap">
-        ⇅ 年数順に整列
+      <button id="btnSortOffset" class="px-2.5 py-1 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-slate-200 text-xs transition whitespace-nowrap">
+        ⇅ 順に整列
+      </button>
+      <button id="btnToggleAbbrev" class="px-2.5 py-1 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-amber-200 text-xs transition whitespace-nowrap">
+        年表記: 標準
       </button>
     </div>
 
-    <div class="flex items-center gap-2 text-xs">
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <div class="hidden xl:flex items-center gap-2 text-[11px] text-slate-300 mr-1">
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>確定</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>案・仮</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>要確認</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>保留・IF</span>
+      </div>
+      <select id="filterStatus" class="bg-panel border border-borderDark rounded-lg px-2 py-1 text-slate-200">
+        <option value="all">全ステータス</option>
+        <option value="fixed">確定のみ</option>
+        <option value="draft">案・仮のみ</option>
+        <option value="todo">要確認のみ</option>
+        <option value="if">保留・IFのみ</option>
+      </select>
       <select id="filterChar" class="bg-panel border border-borderDark rounded-lg px-2 py-1 text-slate-200">
         <option value="all">全キャラ表示</option>
       </select>
@@ -117,15 +139,13 @@
     <!-- TOP: HORIZONTAL SCROLL TIMELINE -->
     <section class="h-[52%] min-h-[240px] relative border-b border-borderDark bg-[#070c16] flex flex-col overflow-hidden">
       <div class="px-4 py-1.5 bg-panel/60 border-b border-borderDark/70 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
-        <span>← 過去（マイナス方向） ｜ <strong class="text-cyan-300">0年：事件（本編）開始</strong> ｜ 未来（プラス方向） →</span>
+        <span>← 過去（−） ｜ <strong class="text-cyan-300">0年：事件（本編）開始</strong> ｜ 未来（＋） →</span>
         <span id="pinCountLabel">0 ピン</span>
       </div>
 
       <div id="timelineScroll" class="flex-1 overflow-x-auto overflow-y-hidden tl-grid relative flex items-center">
         <div id="timelineCanvas" class="relative h-full flex items-center">
-          <!-- 横軸ライン -->
           <div class="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[2px] bg-borderDark pointer-events-none"></div>
-          <!-- ピン描画領域 -->
           <div id="timelinePins" class="relative h-full"></div>
         </div>
       </div>
@@ -134,25 +154,33 @@
     <!-- BOTTOM: SELECTED PIN DETAIL EDITOR -->
     <section class="flex-1 bg-slatebg overflow-y-auto p-4 sm:p-6 select-text">
       <div id="detailEmpty" class="h-full flex items-center justify-center text-slate-500 text-sm">
-        上の年表からピンを選ぶか、「＋ 過去（−）に追加」「＋ 未来（＋）に追加」を押してください。
+        上の年表からピンを選ぶか、ツールバーからピンを追加してください。
       </div>
 
       <div id="detailPanel" class="hidden max-w-4xl mx-auto bg-panel border border-borderDark rounded-2xl p-4 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borderDark pb-3">
           <div class="flex flex-wrap items-center gap-2">
-            <span id="detailYearBadge" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/50 text-cyan-200 text-xs font-bold">0年</span>
+            <span id="detailOffsetBadge" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/50 text-cyan-200 text-xs font-bold">0年（開始）</span>
             <label class="flex items-center gap-1.5 text-xs text-slate-300">
-              基準年数:
-              <input id="detailYearOffset" type="number" step="0.5" class="w-24 bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-sm text-slate-100 focus:outline-none focus:border-cyan-400" />
+              単位:
+              <select id="detailUnit" class="bg-slatebg border border-borderDark rounded-lg px-2 py-1 text-xs text-slate-100">
+                <option value="year">年（y）</option>
+                <option value="week">週（w）</option>
+              </select>
+            </label>
+            <label class="flex items-center gap-1.5 text-xs text-slate-300">
+              基準値:
+              <input id="detailOffsetValue" type="number" step="0.5" class="w-24 bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-sm text-slate-100 focus:outline-none focus:border-cyan-400" />
             </label>
             <label class="flex items-center gap-1.5 text-xs text-slate-300">
               日時表記:
-              <input id="detailDateLabel" type="text" placeholder="例：3年前 / Day 1 夕方" class="w-36 bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-sm text-slate-100 focus:outline-none focus:border-cyan-400" />
+              <input id="detailDateLabel" type="text" placeholder="例：3週間前 / Day 1" class="w-36 bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-sm text-slate-100 focus:outline-none focus:border-cyan-400" />
             </label>
-            <select id="detailStatus" class="bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-xs text-slate-200">
-              <option value="fixed">確定</option>
-              <option value="draft">案・仮</option>
-              <option value="todo">要確認</option>
+            <select id="detailStatus" class="bg-slatebg border border-borderDark rounded-lg px-2.5 py-1 text-xs font-medium text-slate-200">
+              <option value="fixed">確定（緑）</option>
+              <option value="draft">案・仮（黄）</option>
+              <option value="todo">要確認（赤）</option>
+              <option value="if">保留・IF（紫）</option>
             </select>
           </div>
           <button id="btnDeletePin" class="px-3 py-1 rounded-lg bg-slatebg hover:bg-rose-500/20 border border-borderDark text-rose-300 text-xs transition">
@@ -200,10 +228,41 @@
 
   <script>
     const DB_NAME = 'OutsiderTimelineHorizontalDB';
-    const DB_VERSION = 1;
+    const DB_VERSION = 2;
     const STORE = 'projects';
-    const PREF_KEY = 'outsider_tl_h_prefs_v1';
+    const PREF_KEY = 'outsider_tl_h_prefs_v2';
     let db = null, dbAvailable = false;
+
+    const STATUS_STYLES = {
+      fixed: {
+        label: '確定',
+        dot: '#34d399',
+        badge: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/60',
+        pin: 'bg-emerald-950/75 border-emerald-400/75 hover:border-emerald-300',
+        selected: 'ring-2 ring-emerald-300 shadow-lg shadow-emerald-500/25 bg-emerald-900/75'
+      },
+      draft: {
+        label: '案・仮',
+        dot: '#fbbf24',
+        badge: 'bg-amber-500/20 text-amber-200 border-amber-400/60',
+        pin: 'bg-amber-950/70 border-amber-400/75 hover:border-amber-300',
+        selected: 'ring-2 ring-amber-300 shadow-lg shadow-amber-500/25 bg-amber-900/70'
+      },
+      todo: {
+        label: '要確認',
+        dot: '#fb7185',
+        badge: 'bg-rose-500/20 text-rose-200 border-rose-400/60',
+        pin: 'bg-rose-950/75 border-rose-400/75 hover:border-rose-300',
+        selected: 'ring-2 ring-rose-300 shadow-lg shadow-rose-500/25 bg-rose-900/75'
+      },
+      if: {
+        label: '保留・IF',
+        dot: '#c084fc',
+        badge: 'bg-purple-500/20 text-purple-200 border-purple-400/60',
+        pin: 'bg-purple-950/75 border-purple-400/75 hover:border-purple-300',
+        selected: 'ring-2 ring-purple-300 shadow-lg shadow-purple-500/25 bg-purple-900/75'
+      }
+    };
 
     function loadPrefs() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } }
     function savePrefs(p) { try { localStorage.setItem(PREF_KEY, JSON.stringify({ ...loadPrefs(), ...p })); } catch {} }
@@ -273,6 +332,47 @@
       ok.onclick = () => { if (onOk && onOk() === false) return; close(); };
     }
 
+    function normalizeEvent(ev) {
+      const unit = ev.unit === 'week' ? 'week' : 'year';
+      const val = ev.offsetValue !== undefined ? Number(ev.offsetValue) || 0 : Number(ev.yearOffset) || 0;
+      return { ...ev, unit, offsetValue: val };
+    }
+
+    function toYears(ev) {
+      const e = normalizeEvent(ev);
+      return e.unit === 'week' ? e.offsetValue / 52 : e.offsetValue;
+    }
+
+    function abbreviateNumber(num) {
+      const abs = Math.abs(num);
+      const sign = num < 0 ? '-' : '';
+      if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(1).replace(/\.0$/, '')}億`;
+      if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+      if (abs >= 1e4) return `${sign}${(abs / 1e4).toFixed(1).replace(/\.0$/, '')}万`;
+      if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
+      return `${num}`;
+    }
+
+    let abbrevYears = false;
+
+    function formatOffsetLabel(ev, withRelative = false) {
+      const e = normalizeEvent(ev);
+      if (e.offsetValue === 0) return '0年（開始）';
+      if (e.unit === 'week') {
+        const sign = e.offsetValue > 0 ? '+' : '';
+        const base = `${sign}${e.offsetValue}w`;
+        if (!withRelative) return base;
+        const rel = e.offsetValue < 0 ? `${Math.abs(e.offsetValue)}週間前` : `${e.offsetValue}週間後`;
+        return `${base}（${rel}）`;
+      }
+      const sign = e.offsetValue > 0 ? '+' : '';
+      const numStr = abbrevYears ? abbreviateNumber(e.offsetValue) : `${e.offsetValue}`;
+      const base = `${sign}${numStr}y`;
+      if (!withRelative) return base;
+      const rel = e.offsetValue < 0 ? `${abbreviateNumber(Math.abs(e.offsetValue))}年前` : `${abbreviateNumber(e.offsetValue)}年後`;
+      return `${base}（${rel}）`;
+    }
+
     function createDefaultProject() {
       const c1 = { id: 'c_yukine', name: '雪音 美玲', color: '#38bdf8' };
       const c2 = { id: 'c_kami', name: '神代 悠', color: '#818cf8' };
@@ -283,9 +383,10 @@
         updatedAt: Date.now(),
         characters: [c1, c2, c3],
         events: [
-          { id: 'ev_past', yearOffset: -5, dateLabel: '5年前', title: '異能事件の伏線', location: '不明', status: 'draft', charIds: [c3.id], detail: '本編開始より前の出来事。' },
-          { id: 'ev_zero', yearOffset: 0, dateLabel: 'Day 1', title: '事件（本編）開始', location: '大学通学路', status: 'fixed', charIds: [c1.id, c2.id, c3.id], detail: '物語の起点となる基準ピン。' },
-          { id: 'ev_next', yearOffset: 1, dateLabel: '1年後', title: '事件後の変化', location: '都市部', status: 'todo', charIds: [c1.id], detail: '本編後の展開メモ。' }
+          { id: 'ev_past', unit: 'year', offsetValue: -5, dateLabel: '5年前', title: '異能事件の伏線', location: '不明', status: 'draft', charIds: [c3.id], detail: '本編開始より前の出来事。' },
+          { id: 'ev_w_pre', unit: 'week', offsetValue: -2, dateLabel: '2週間前', title: '前兆の噂', location: '学園周辺', status: 'todo', charIds: [c1.id, c2.id], detail: '本編2週間前の出来事。' },
+          { id: 'ev_zero', unit: 'year', offsetValue: 0, dateLabel: 'Day 1', title: '事件（本編）開始', location: '大学通学路', status: 'fixed', charIds: [c1.id, c2.id, c3.id], detail: '物語の起点となる基準ピン。' },
+          { id: 'ev_w_post', unit: 'week', offsetValue: 3, dateLabel: '3週間後', title: '事後調査', location: '都市部', status: 'if', charIds: [c2.id], detail: '本編3週間後のルート分岐案。' }
         ]
       };
     }
@@ -296,30 +397,25 @@
     const getProject = () => projects.find(p => p.id === currentProjectId) || null;
     const getSelectedEvent = () => {
       const p = getProject();
-      return p?.events.find(e => e.id === selectedEventId) || null;
+      const ev = p?.events.find(e => e.id === selectedEventId) || null;
+      return ev ? normalizeEvent(ev) : null;
     };
 
     async function flushSave(target = null) {
       const p = target || dirtyProject || getProject();
       if (!p) return;
       p.updatedAt = Date.now();
-      savePrefs({ lastProjectId: p.id, lastEventId: selectedEventId });
+      savePrefs({ lastProjectId: p.id, lastEventId: selectedEventId, abbrevYears });
       try { await dbPut(p); dirtyProject = null; setSaveStatus('saved'); }
       catch { setSaveStatus('error'); }
     }
     function scheduleSave() {
       const p = getProject(); if (!p) return;
       dirtyProject = p;
-      savePrefs({ lastProjectId: p.id, lastEventId: selectedEventId });
+      savePrefs({ lastProjectId: p.id, lastEventId: selectedEventId, abbrevYears });
       setSaveStatus('saving');
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => flushSave(p), 250);
-    }
-
-    function formatYear(n) {
-      const num = Number(n) || 0;
-      if (num === 0) return '0年（開始）';
-      return (num > 0 ? `+${num}` : `${num}`) + '年';
     }
 
     function renderProjectSelect() {
@@ -349,67 +445,74 @@
     function renderTimeline(centerOnZero = false) {
       const p = getProject(); if (!p) return;
       const filterChar = document.getElementById('filterChar').value;
-      const events = p.events.filter(ev => filterChar === 'all' || (ev.charIds || []).includes(filterChar));
+      const filterStatus = document.getElementById('filterStatus').value;
+      const events = p.events
+        .map(normalizeEvent)
+        .filter(ev => {
+          if (filterChar !== 'all' && !(ev.charIds || []).includes(filterChar)) return false;
+          if (filterStatus !== 'all' && (ev.status || 'draft') !== filterStatus) return false;
+          return true;
+        });
       document.getElementById('pinCountLabel').textContent = `${events.length} ピン（全${p.events.length}件）`;
 
-      const offsets = events.map(e => Number(e.yearOffset) || 0);
-      const minY = Math.min(-2, ...offsets);
-      const maxY = Math.max(2, ...offsets);
-      const PX_PER_YEAR = 180;
-      const PAD = 320;
+      const years = events.map(toYears);
+      const minY = Math.min(-2, ...years);
+      const maxY = Math.max(2, ...years);
+      const PX_PER_YEAR = 240;
+      const PAD = 340;
       const zeroX = (-minY) * PX_PER_YEAR + PAD;
-      const totalWidth = (maxY - minY) * PX_PER_YEAR + PAD * 2;
+      const totalWidth = Math.max(900, (maxY - minY) * PX_PER_YEAR + PAD * 2);
 
       const canvas = document.getElementById('timelineCanvas');
       const pinsWrap = document.getElementById('timelinePins');
       canvas.style.width = `${totalWidth}px`;
       pinsWrap.innerHTML = '';
 
-      // 0年 基準線
       const zeroLine = document.createElement('div');
       zeroLine.className = 'absolute top-0 bottom-0 w-[2px] bg-cyan-400/80 pointer-events-none z-10';
       zeroLine.style.left = `${zeroX}px`;
       zeroLine.innerHTML = `<span class="absolute top-2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400 text-cyan-200 text-[10px] font-bold whitespace-nowrap">0年：事件開始</span>`;
       pinsWrap.appendChild(zeroLine);
 
-      // 同じ年数のピンを縦に少しずらす
-      const sameYearCount = {};
-      events.forEach((ev, idx) => {
-        const y = Number(ev.yearOffset) || 0;
-        const key = String(y);
-        const lane = sameYearCount[key] || 0;
-        sameYearCount[key] = lane + 1;
+      // 近接ピンの重なりを縦レーンで回避
+      const sortedForLane = [...events].sort((a, b) => toYears(a) - toYears(b));
+      const laneMap = {};
+      const bucketCount = {};
+      sortedForLane.forEach((ev, idx) => {
+        const y = toYears(ev);
+        const bucket = Math.round(y * 8);
+        const n = bucketCount[bucket] || 0;
+        bucketCount[bucket] = n + 1;
+        laneMap[ev.id] = { idx, lane: n };
+      });
 
+      events.forEach((ev) => {
+        const y = toYears(ev);
+        const { idx, lane } = laneMap[ev.id];
+        const st = STATUS_STYLES[ev.status] || STATUS_STYLES.draft;
         const x = zeroX + y * PX_PER_YEAR;
         const isSelected = ev.id === selectedEventId;
         const isTop = (idx + lane) % 2 === 0;
-        const offsetY = (lane > 0 ? Math.min(lane, 2) * 34 : 0);
+        const offsetY = Math.min(lane, 2) * 34;
 
         const pin = document.createElement('button');
         pin.type = 'button';
-        pin.className = `absolute -translate-x-1/2 w-48 text-left rounded-xl border p-2.5 transition z-20 ${
-          isSelected
-            ? 'bg-cyan-500/20 border-cyan-400 shadow-lg shadow-cyan-500/20'
-            : 'bg-panel/95 border-borderDark hover:border-slate-500'
-        }`;
+        pin.className = `absolute -translate-x-1/2 w-52 text-left rounded-xl border p-2.5 transition z-20 ${st.pin} ${isSelected ? st.selected : ''}`;
         pin.style.left = `${x}px`;
-        if (isTop) {
-          pin.style.bottom = `calc(50% + ${22 + offsetY}px)`;
-        } else {
-          pin.style.top = `calc(50% + ${22 + offsetY}px)`;
-        }
+        if (isTop) pin.style.bottom = `calc(50% + ${22 + offsetY}px)`;
+        else pin.style.top = `calc(50% + ${22 + offsetY}px)`;
 
         const dots = (ev.charIds || []).map(cid => p.characters.find(c => c.id === cid)).filter(Boolean)
           .map(c => `<span class="w-2 h-2 rounded-full inline-block" style="background:${c.color}" title="${escapeHtml(c.name)}"></span>`).join('');
 
         pin.innerHTML = `
           <div class="flex items-center justify-between gap-1 text-[10px]">
-            <span class="font-bold ${y === 0 ? 'text-cyan-300' : y < 0 ? 'text-indigo-300' : 'text-emerald-300'}">${escapeHtml(formatYear(y))}</span>
-            <span class="text-slate-400 truncate">${escapeHtml(ev.dateLabel || '')}</span>
+            <span class="font-bold text-slate-100 truncate">${escapeHtml(formatOffsetLabel(ev, false))}</span>
+            <span class="px-1.5 py-0.2 rounded border text-[9px] font-medium shrink-0 ${st.badge}">${st.label}</span>
           </div>
-          <div class="text-xs font-semibold text-slate-100 truncate mt-0.5">${escapeHtml(ev.title || '無題のピン')}</div>
+          <div class="text-xs font-semibold text-slate-100 truncate mt-1">${escapeHtml(ev.title || '無題のピン')}</div>
           <div class="flex items-center justify-between mt-1.5">
-            <span class="text-[10px] text-slate-400 truncate">${escapeHtml(ev.location || '')}</span>
+            <span class="text-[10px] text-slate-300/80 truncate">${escapeHtml(ev.dateLabel || ev.location || '')}</span>
             <span class="flex items-center gap-1">${dots}</span>
           </div>
         `;
@@ -423,9 +526,13 @@
       });
 
       const scrollEl = document.getElementById('timelineScroll');
-      if (centerOnZero) {
-        scrollEl.scrollLeft = Math.max(0, zeroX - scrollEl.clientWidth / 2);
-      }
+      if (centerOnZero) scrollEl.scrollLeft = Math.max(0, zeroX - scrollEl.clientWidth / 2);
+    }
+
+    function applyDetailStatusStyle(status) {
+      const sel = document.getElementById('detailStatus');
+      const st = STATUS_STYLES[status] || STATUS_STYLES.draft;
+      sel.style.borderColor = st.dot;
     }
 
     function renderDetail() {
@@ -441,10 +548,15 @@
       empty.classList.add('hidden');
       panel.classList.remove('hidden');
 
-      document.getElementById('detailYearBadge').textContent = formatYear(ev.yearOffset);
-      document.getElementById('detailYearOffset').value = ev.yearOffset ?? 0;
+      const status = ev.status || 'draft';
+      document.getElementById('detailOffsetBadge').textContent = formatOffsetLabel(ev, true);
+      document.getElementById('detailUnit').value = ev.unit;
+      document.getElementById('detailOffsetValue').value = ev.offsetValue;
       document.getElementById('detailDateLabel').value = ev.dateLabel || '';
-      document.getElementById('detailStatus').value = ev.status || 'draft';
+      const statusSel = document.getElementById('detailStatus');
+      statusSel.value = status;
+      applyDetailStatusStyle(status);
+
       document.getElementById('detailTitle').value = ev.title || '';
       document.getElementById('detailLocation').value = ev.location || '';
       document.getElementById('detailNote').value = ev.detail || '';
@@ -470,13 +582,16 @@
       });
     }
 
-    function addPin(offset) {
+    function addPin(unit, offsetValue) {
       const p = getProject(); if (!p) return;
       const ev = {
         id: uid(),
-        yearOffset: offset,
-        dateLabel: offset < 0 ? `${Math.abs(offset)}年前` : offset > 0 ? `${offset}年後` : '0年',
-        title: offset < 0 ? '過去の出来事' : offset > 0 ? '未来の出来事' : '新規イベント',
+        unit,
+        offsetValue,
+        dateLabel: offsetValue === 0 ? '0年' : (unit === 'week'
+          ? (offsetValue < 0 ? `${Math.abs(offsetValue)}週間前` : `${offsetValue}週間後`)
+          : (offsetValue < 0 ? `${Math.abs(offsetValue)}年前` : `${offsetValue}年後`)),
+        title: offsetValue < 0 ? '過去の出来事' : offsetValue > 0 ? '未来の出来事' : '新規イベント',
         location: '',
         status: 'draft',
         charIds: [],
@@ -491,6 +606,7 @@
     }
 
     function renderAll(centerOnZero = false) {
+      document.getElementById('btnToggleAbbrev').textContent = abbrevYears ? '年表記: 中略' : '年表記: 標準';
       renderProjectSelect();
       renderCharFilter();
       renderTimeline(centerOnZero);
@@ -511,6 +627,7 @@
       }
 
       const prefs = loadPrefs();
+      abbrevYears = Boolean(prefs.abbrevYears);
       const restored = projects.find(p => p.id === prefs.lastProjectId) || projects[0];
       currentProjectId = restored.id;
       selectedEventId = restored.events.find(e => e.id === prefs.lastEventId)?.id || restored.events[0]?.id || null;
@@ -519,7 +636,6 @@
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
       window.addEventListener('beforeunload', () => { if (dirtyProject) flushSave(dirtyProject); });
 
-      // 横スクロール補助
       const scrollEl = document.getElementById('timelineScroll');
       scrollEl.addEventListener('wheel', (e) => {
         if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -528,35 +644,53 @@
         }
       }, { passive: false });
 
-      document.getElementById('btnAddPast').addEventListener('click', () => {
+      document.getElementById('btnAddPastYear').addEventListener('click', () => {
         const p = getProject();
-        const minY = Math.min(0, ...p.events.map(e => Number(e.yearOffset) || 0));
-        addPin(minY - 1);
+        const minY = Math.min(0, ...p.events.map(toYears));
+        addPin('year', Math.floor(minY) - 1);
       });
-      document.getElementById('btnAddFuture').addEventListener('click', () => {
+      document.getElementById('btnAddFutureYear').addEventListener('click', () => {
         const p = getProject();
-        const maxY = Math.max(0, ...p.events.map(e => Number(e.yearOffset) || 0));
-        addPin(maxY + 1);
+        const maxY = Math.max(0, ...p.events.map(toYears));
+        addPin('year', Math.ceil(maxY) + 1);
       });
+      document.getElementById('btnAddPastWeek').addEventListener('click', () => addPin('week', -2));
+      document.getElementById('btnAddFutureWeek').addEventListener('click', () => addPin('week', 2));
       document.getElementById('btnJumpZero').addEventListener('click', () => renderTimeline(true));
-      document.getElementById('btnSortYear').addEventListener('click', () => {
+      document.getElementById('btnSortOffset').addEventListener('click', () => {
         const p = getProject(); if (!p) return;
-        p.events.sort((a, b) => (Number(a.yearOffset) || 0) - (Number(b.yearOffset) || 0));
-        scheduleSave(); renderTimeline(false); showToast('年数順に整列しました');
+        p.events.sort((a, b) => toYears(a) - toYears(b));
+        scheduleSave(); renderTimeline(false); showToast('時系列順に整列しました');
+      });
+      document.getElementById('btnToggleAbbrev').addEventListener('click', () => {
+        abbrevYears = !abbrevYears;
+        savePrefs({ abbrevYears });
+        renderAll(false);
       });
       document.getElementById('filterChar').addEventListener('change', () => renderTimeline(false));
+      document.getElementById('filterStatus').addEventListener('change', () => renderTimeline(false));
 
-      // 詳細入力の同期
       const syncDetail = (fn) => {
-        const ev = getSelectedEvent(); if (!ev) return;
-        fn(ev); scheduleSave(); renderTimeline(false);
+        const p = getProject(); if (!p) return;
+        const raw = p.events.find(e => e.id === selectedEventId); if (!raw) return;
+        const ev = normalizeEvent(raw);
+        fn(ev);
+        Object.assign(raw, ev);
+        scheduleSave(); renderTimeline(false);
       };
-      document.getElementById('detailYearOffset').addEventListener('input', (e) => syncDetail(ev => {
-        ev.yearOffset = Number(e.target.value) || 0;
-        document.getElementById('detailYearBadge').textContent = formatYear(ev.yearOffset);
+      document.getElementById('detailUnit').addEventListener('change', (e) => syncDetail(ev => {
+        ev.unit = e.target.value;
+        document.getElementById('detailOffsetBadge').textContent = formatOffsetLabel(ev, true);
+      }));
+      document.getElementById('detailOffsetValue').addEventListener('input', (e) => syncDetail(ev => {
+        ev.offsetValue = Number(e.target.value) || 0;
+        document.getElementById('detailOffsetBadge').textContent = formatOffsetLabel(ev, true);
       }));
       document.getElementById('detailDateLabel').addEventListener('input', (e) => syncDetail(ev => { ev.dateLabel = e.target.value; }));
-      document.getElementById('detailStatus').addEventListener('change', (e) => syncDetail(ev => { ev.status = e.target.value; }));
+      document.getElementById('detailStatus').addEventListener('change', (e) => syncDetail(ev => {
+        ev.status = e.target.value;
+        applyDetailStatusStyle(ev.status);
+      }));
       document.getElementById('detailTitle').addEventListener('input', (e) => syncDetail(ev => { ev.title = e.target.value; }));
       document.getElementById('detailLocation').addEventListener('input', (e) => syncDetail(ev => { ev.location = e.target.value; }));
       document.getElementById('detailNote').addEventListener('input', (e) => syncDetail(ev => { ev.detail = e.target.value; }));
@@ -603,7 +737,6 @@
         setTimeout(bindModal, 0);
       });
 
-      // プロジェクト操作
       document.getElementById('projectSelect').addEventListener('change', (e) => {
         flushSave();
         currentProjectId = e.target.value;
@@ -618,7 +751,7 @@
           okText: '作成',
           onOk: async () => {
             const name = document.getElementById('newProjName').value.trim(); if (!name) return false;
-            const np = { id: uid(), name, updatedAt: Date.now(), characters: [], events: [{ id: uid(), yearOffset: 0, dateLabel: '0年', title: '事件（本編）開始', location: '', status: 'fixed', charIds: [], detail: '' }] };
+            const np = { id: uid(), name, updatedAt: Date.now(), characters: [], events: [{ id: uid(), unit: 'year', offsetValue: 0, dateLabel: '0年', title: '事件（本編）開始', location: '', status: 'fixed', charIds: [], detail: '' }] };
             try { await dbPut(np); } catch {}
             projects.unshift(np); currentProjectId = np.id; selectedEventId = np.events[0].id;
             renderAll(true); showToast(`「${name}」を作成しました`);
@@ -650,7 +783,6 @@
         });
       });
 
-      // 書き出し・読み込み
       const expBtn = document.getElementById('btnMenuExport'), expDrop = document.getElementById('exportDropdown');
       expBtn.addEventListener('click', (e) => { e.stopPropagation(); expDrop.classList.toggle('hidden'); });
       document.addEventListener('click', () => expDrop.classList.add('hidden'));
@@ -675,11 +807,12 @@
       });
       document.getElementById('btnExportTXT').addEventListener('click', () => {
         const p = getProject(); if (!p) return;
-        const sorted = [...p.events].sort((a, b) => (Number(a.yearOffset) || 0) - (Number(b.yearOffset) || 0));
+        const sorted = [...p.events].map(normalizeEvent).sort((a, b) => toYears(a) - toYears(b));
         const lines = [`# ${p.name}`, ''];
         sorted.forEach(ev => {
+          const st = (STATUS_STYLES[ev.status] || STATUS_STYLES.draft).label;
           const cs = (ev.charIds || []).map(id => p.characters.find(c => c.id === id)?.name).filter(Boolean).join(', ');
-          lines.push(`[${formatYear(ev.yearOffset)} / ${ev.dateLabel || ''}] ${ev.title || '無題'}${ev.location ? ' @' + ev.location : ''}`);
+          lines.push(`[${formatOffsetLabel(ev, true)} / ${ev.dateLabel || ''}] ${ev.title || '無題'} (${st})${ev.location ? ' @' + ev.location : ''}`);
           if (cs) lines.push(`  関連: ${cs}`);
           if (ev.detail) lines.push(`  ${ev.detail}`);
         });
