@@ -45,7 +45,7 @@
       </div>
       <div class="hidden sm:block leading-tight">
         <h1 class="text-sm font-semibold tracking-wide text-slate-100">OUTSIDER Timeline Studio</h1>
-        <p class="text-[10px] text-slate-400">0年基準・年/週対応・年齢自動計算</p>
+        <p class="text-[10px] text-slate-400">0年基準・日/週/月/年対応・年齢自動計算</p>
       </div>
       <div class="h-6 w-px bg-borderDark mx-1 hidden sm:block"></div>
       <div class="flex items-center gap-1.5 min-w-0">
@@ -110,6 +110,15 @@
       <button id="btnSortOffset" class="px-2.5 py-1 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-slate-200 text-xs transition whitespace-nowrap">
         ⇅ 順に整列
       </button>
+      <label class="flex items-center gap-1 text-xs text-slate-300 whitespace-nowrap">
+        表示:
+        <select id="scaleSelect" class="bg-panel border border-borderDark rounded-lg px-2 py-1 text-xs text-cyan-200 focus:outline-none focus:border-cyan-400">
+          <option value="day">1日ごと</option>
+          <option value="week">1週間ごと</option>
+          <option value="month">1か月ごと</option>
+          <option value="year" selected>1年ごと</option>
+        </select>
+      </label>
       <button id="btnToggleAbbrev" class="px-2.5 py-1 rounded-lg bg-panelHover hover:bg-slate-700 border border-borderDark text-amber-200 text-xs transition whitespace-nowrap">
         年表記: 標準
       </button>
@@ -170,7 +179,9 @@
               単位:
               <select id="detailUnit" class="bg-slatebg border border-borderDark rounded-lg px-2 py-1 text-xs text-slate-100">
                 <option value="year">年（y）</option>
+                <option value="month">月（m）</option>
                 <option value="week">週（w）</option>
+                <option value="day">日（d）</option>
               </select>
             </label>
             <label class="flex items-center gap-1.5 text-xs text-slate-300">
@@ -240,7 +251,7 @@
     const DB_NAME = 'OutsiderTimelineHorizontalDB';
     const DB_VERSION = 2;
     const STORE = 'projects';
-    const PREF_KEY = 'outsider_tl_h_prefs_v2';
+    const PREF_KEY = 'outsider_tl_h_prefs_v3';
     let db = null, dbAvailable = false;
 
     const STATUS_STYLES = {
@@ -280,6 +291,13 @@
         pin: 'bg-purple-950/85 border-purple-400/75 hover:border-purple-300',
         selected: 'ring-2 ring-purple-300 shadow-lg shadow-purple-500/25 bg-purple-900/85'
       }
+    };
+
+    const SCALE_CONFIG = {
+      day:   { label: '1日ごと',   unitYears: 1 / 365, pxPerUnit: 88,  tickLabel: '1d' },
+      week:  { label: '1週間ごと', unitYears: 1 / 52,  pxPerUnit: 120, tickLabel: '1w' },
+      month: { label: '1か月ごと', unitYears: 1 / 12,  pxPerUnit: 150, tickLabel: '1m' },
+      year:  { label: '1年ごと',   unitYears: 1,       pxPerUnit: 260, tickLabel: '1y' }
     };
 
     function loadPrefs() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } }
@@ -356,14 +374,17 @@
     }
 
     function normalizeEvent(ev) {
-      const unit = ev.unit === 'week' ? 'week' : 'year';
+      const unit = ['day', 'week', 'month', 'year'].includes(ev.unit) ? ev.unit : 'year';
       const val = ev.offsetValue !== undefined ? Number(ev.offsetValue) || 0 : Number(ev.yearOffset) || 0;
       return { ...ev, unit, offsetValue: val };
     }
 
     function toYears(ev) {
       const e = normalizeEvent(ev);
-      return e.unit === 'week' ? e.offsetValue / 52 : e.offsetValue;
+      if (e.unit === 'day') return e.offsetValue / 365;
+      if (e.unit === 'week') return e.offsetValue / 52;
+      if (e.unit === 'month') return e.offsetValue / 12;
+      return e.offsetValue;
     }
 
     function calcAgeAtEvent(char, ev) {
@@ -381,26 +402,30 @@
       if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
       if (abs >= 1e4) return `${sign}${(abs / 1e4).toFixed(1).replace(/\.0$/, '')}万`;
       if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
+      if (!Number.isInteger(num)) return `${Number(num.toFixed(1))}`;
       return `${num}`;
     }
 
     let abbrevYears = false;
+    let displayScale = 'year';
 
     function formatOffsetLabel(ev, withRelative = false) {
       const e = normalizeEvent(ev);
-      if (e.offsetValue === 0) return '0年（開始）';
-      if (e.unit === 'week') {
-        const sign = e.offsetValue > 0 ? '+' : '';
-        const base = `${sign}${e.offsetValue}w`;
-        if (!withRelative) return base;
-        const rel = e.offsetValue < 0 ? `${Math.abs(e.offsetValue)}週間前` : `${e.offsetValue}週間後`;
-        return `${base}（${rel}）`;
-      }
+      if (e.offsetValue === 0) return abbrevYears ? '0y' : '0年（開始）';
+      const suffixMap = { day: 'd', week: 'w', month: 'm', year: 'y' };
+      const suffix = suffixMap[e.unit] || 'y';
       const sign = e.offsetValue > 0 ? '+' : '';
-      const numStr = abbrevYears ? abbreviateNumber(e.offsetValue) : `${e.offsetValue}`;
-      const base = `${sign}${numStr}y`;
+
+      if (abbrevYears) {
+        return `${sign}${abbreviateNumber(e.offsetValue)}${suffix}`;
+      }
+
+      const base = `${sign}${e.offsetValue}${suffix}`;
       if (!withRelative) return base;
-      const rel = e.offsetValue < 0 ? `${abbreviateNumber(Math.abs(e.offsetValue))}年前` : `${abbreviateNumber(e.offsetValue)}年後`;
+      const unitJa = { day: '日前', week: '週間前', month: 'か月前', year: '年前' }[e.unit] || '年前';
+      const unitJaAfter = { day: '日後', week: '週間後', month: 'か月後', year: '年後' }[e.unit] || '年後';
+      const absVal = Math.abs(e.offsetValue);
+      const rel = e.offsetValue < 0 ? `${absVal}${unitJa}` : `${absVal}${unitJaAfter}`;
       return `${base}（${rel}）`;
     }
 
@@ -416,8 +441,10 @@
         });
     }
 
-    // 衝突判定ベースのレーン配置（同年の出来事や近接ピンが被らないように自動分配）
-    function computePinLayouts(events, pxPerYear, padX, cardW, gapX = 24) {
+    function computePinLayouts(events, scaleKey, padX, cardW, gapX = 24) {
+      const cfg = SCALE_CONFIG[scaleKey] || SCALE_CONFIG.year;
+      const pxPerYear = cfg.pxPerUnit / cfg.unitYears;
+
       const sorted = [...events].sort((a, b) => {
         const diff = toYears(a) - toYears(b);
         if (diff !== 0) return diff;
@@ -425,29 +452,29 @@
       });
 
       const years = sorted.map(toYears);
-      const minY = Math.min(-2, ...years);
-      const maxY = Math.max(2, ...years);
+      const minUnits = Math.min(-2 / cfg.unitYears, ...years.map(y => y / cfg.unitYears));
+      const maxUnits = Math.max(2 / cfg.unitYears, ...years.map(y => y / cfg.unitYears));
+      const minY = minUnits * cfg.unitYears;
+      const maxY = maxUnits * cfg.unitYears;
 
-      // 同じ年に複数イベントがある場合、その年のX座標を少し分散させて視認性を高める
-      const sameYearGroups = new Map();
+      const samePosGroups = new Map();
       sorted.forEach(ev => {
         const key = `${ev.unit}:${ev.offsetValue}`;
-        if (!sameYearGroups.has(key)) sameYearGroups.set(key, []);
-        sameYearGroups.get(key).push(ev);
+        if (!samePosGroups.has(key)) samePosGroups.set(key, []);
+        samePosGroups.get(key).push(ev);
       });
 
       const zeroX = (-minY) * pxPerYear + padX;
-      const topLaneEnds = [];    // 各上段レーンの占有右端X
-      const bottomLaneEnds = []; // 各下段レーンの占有右端X
+      const topLaneEnds = [];
+      const bottomLaneEnds = [];
       const layouts = new Map();
       let maxTopLane = 0;
       let maxBottomLane = 0;
 
-      // まず素のX座標を算出してから、同一年のグループ内で微調整
       const rawXMap = new Map();
       sorted.forEach(ev => rawXMap.set(ev.id, zeroX + toYears(ev) * pxPerYear));
 
-      sameYearGroups.forEach(group => {
+      samePosGroups.forEach(group => {
         if (group.length <= 1) return;
         const spread = Math.min(44, (cardW + gapX) * 0.22);
         const center = (group.length - 1) / 2;
@@ -487,7 +514,6 @@
             break;
           }
           if (side === sides[0]) {
-            // 反対側に空きレーンがあればそちらへ逃がす
             const otherLanes = side === 'top' ? bottomLaneEnds : topLaneEnds;
             const otherSide = side === 'top' ? 'bottom' : 'top';
             let otherFound = -1;
@@ -503,7 +529,6 @@
               otherLanes[otherFound] = right;
               break;
             }
-            // どちらも埋まっている場合は優先側に新レーンを追加
             chosenSide = side;
             chosenLane = lanes.length;
             lanes.push(right);
@@ -532,6 +557,9 @@
 
       return {
         zeroX: zeroX + shiftX,
+        pxPerYear,
+        minY,
+        maxY,
         totalWidth,
         maxTopLane: Math.max(1, maxTopLane),
         maxBottomLane: Math.max(1, maxBottomLane),
@@ -572,14 +600,14 @@
       const p = target || dirtyProject || getProject();
       if (!p) return;
       p.updatedAt = Date.now();
-      savePrefs({ lastProjectId: p.id, lastEventId: selectedEventId, abbrevYears });
+      savePrefs({ lastProjectId: p.id, lastEventId: selectedEventId, abbrevYears, displayScale });
       try { await dbPut(p); dirtyProject = null; setSaveStatus('saved'); }
       catch { setSaveStatus('error'); }
     }
     function scheduleSave() {
       const p = getProject(); if (!p) return;
       dirtyProject = p;
-      savePrefs({ lastProjectId: p.id, lastEventId: selectedEventId, abbrevYears });
+      savePrefs({ lastProjectId: p.id, lastEventId: selectedEventId, abbrevYears, displayScale });
       setSaveStatus('saving');
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => flushSave(p), 250);
@@ -612,18 +640,18 @@
     function renderTimeline(centerOnZero = false) {
       const p = getProject(); if (!p) return;
       const events = getFilteredEvents(p);
-      document.getElementById('pinCountLabel').textContent = `${events.length} ピン（全${p.events.length}件）`;
+      const cfg = SCALE_CONFIG[displayScale] || SCALE_CONFIG.year;
+      document.getElementById('pinCountLabel').textContent = `${events.length} ピン（${cfg.label}）`;
 
-      const PX_PER_YEAR = 260;
-      const PAD_X = 280;
+      const PAD_X = 220;
       const CARD_W = 216;
       const CARD_H = 92;
       const LANE_GAP_Y = 16;
       const AXIS_CLEARANCE = 28;
       const TOP_HEADER_CLEARANCE = 44;
 
-      const { zeroX, totalWidth, maxTopLane, maxBottomLane, layouts } =
-        computePinLayouts(events, PX_PER_YEAR, PAD_X, CARD_W, 28);
+      const { zeroX, pxPerYear, minY, maxY, totalWidth, maxTopLane, maxBottomLane, layouts } =
+        computePinLayouts(events, displayScale, PAD_X, CARD_W, 28);
 
       const axisY = TOP_HEADER_CLEARANCE + maxTopLane * (CARD_H + LANE_GAP_Y) + AXIS_CLEARANCE;
       const totalHeight = Math.max(260, axisY + AXIS_CLEARANCE + maxBottomLane * (CARD_H + LANE_GAP_Y) + 24);
@@ -635,6 +663,28 @@
       canvas.style.height = `${totalHeight}px`;
       axisEl.style.top = `${axisY}px`;
       pinsWrap.innerHTML = '';
+
+      // スケール目盛り
+      const stepYears = cfg.unitYears;
+      const startTick = Math.ceil(minY / stepYears);
+      const endTick = Math.floor(maxY / stepYears);
+      const tickCount = endTick - startTick;
+      if (tickCount <= 260) {
+        for (let t = startTick; t <= endTick; t++) {
+          if (t === 0) continue;
+          const tx = zeroX + t * stepYears * pxPerYear;
+          const tick = document.createElement('div');
+          tick.className = 'absolute pointer-events-none z-0 flex flex-col items-center -translate-x-1/2';
+          tick.style.left = `${tx}px`;
+          tick.style.top = `${axisY - 6}px`;
+          const label = abbrevYears ? `${t > 0 ? '+' : ''}${t}${cfg.tickLabel.slice(-1)}` : `${t > 0 ? '+' : ''}${t}${cfg.tickLabel.slice(-1)}`;
+          tick.innerHTML = `
+            <div class="w-px h-3 bg-slate-600/70"></div>
+            <span class="text-[9px] text-slate-500 mt-0.5 whitespace-nowrap">${escapeHtml(label)}</span>
+          `;
+          pinsWrap.appendChild(tick);
+        }
+      }
 
       // 0年基準線
       const zeroLine = document.createElement('div');
@@ -652,7 +702,6 @@
           ? axisY - AXIS_CLEARANCE - (layout.lane + 1) * CARD_H - layout.lane * LANE_GAP_Y
           : axisY + AXIS_CLEARANCE + layout.lane * (CARD_H + LANE_GAP_Y);
 
-        // 軸上の丸
         const dot = document.createElement('div');
         dot.className = 'absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full z-20 pointer-events-none';
         dot.style.left = `${layout.anchorX}px`;
@@ -660,7 +709,6 @@
         dot.style.background = st.dot;
         pinsWrap.appendChild(dot);
 
-        // 接続線
         const stem = document.createElement('div');
         stem.className = 'absolute w-[1.5px] opacity-60 pointer-events-none z-10';
         stem.style.left = `${layout.anchorX}px`;
@@ -674,7 +722,6 @@
         }
         pinsWrap.appendChild(stem);
 
-        // ピンカード
         const pin = document.createElement('button');
         pin.type = 'button';
         pin.className = `absolute -translate-x-1/2 text-left rounded-xl border p-2.5 transition z-20 flex flex-col justify-between ${st.pin} ${isSelected ? st.selected : ''}`;
@@ -697,7 +744,7 @@
           </div>
           <div class="text-xs font-semibold text-slate-100 truncate">${escapeHtml(ev.title || '無題のピン')}</div>
           <div class="flex items-center justify-between">
-            <span class="text-[10px] text-slate-300/80 truncate">${escapeHtml(ev.dateLabel || ev.location || '')}</span>
+            <span class="text-[10px] text-slate-300/80 truncate">${escapeHtml(abbrevYears ? (ev.location || '') : (ev.dateLabel || ev.location || ''))}</span>
             <span class="flex items-center gap-1">${dots}</span>
           </div>
         `;
@@ -730,16 +777,16 @@
     function exportTimelinePNG() {
       const p = getProject(); if (!p) return;
       const events = getFilteredEvents(p);
+      const cfg = SCALE_CONFIG[displayScale] || SCALE_CONFIG.year;
 
-      const PX_PER_YEAR = 260;
-      const PAD_X = 280;
+      const PAD_X = 220;
       const CARD_W = 228;
       const CARD_H = 104;
       const LANE_GAP_Y = 20;
       const AXIS_CLEARANCE = 34;
 
-      const { zeroX, totalWidth, maxTopLane, maxBottomLane, layouts } =
-        computePinLayouts(events, PX_PER_YEAR, PAD_X, CARD_W, 32);
+      const { zeroX, pxPerYear, minY, maxY, totalWidth, maxTopLane, maxBottomLane, layouts } =
+        computePinLayouts(events, displayScale, PAD_X, CARD_W, 32);
 
       const width = Math.max(1200, totalWidth);
       const axisY = 126 + maxTopLane * (CARD_H + LANE_GAP_Y) + AXIS_CLEARANCE;
@@ -755,7 +802,6 @@
       ctx.fillStyle = '#070c16';
       ctx.fillRect(0, 0, width, height);
 
-      // ヘッダー帯
       ctx.fillStyle = '#121927';
       ctx.fillRect(0, 0, width, 68);
       ctx.strokeStyle = '#233047';
@@ -764,7 +810,7 @@
 
       ctx.fillStyle = '#f1f5f9';
       ctx.font = 'bold 20px "Noto Sans JP", sans-serif';
-      ctx.fillText(`${p.name} — 年表（0年基準）`, 28, 41);
+      ctx.fillText(`${p.name} — 年表（${cfg.label}）`, 28, 41);
 
       let lx = width - 460;
       Object.values(STATUS_STYLES).forEach(st => {
@@ -776,12 +822,27 @@
         lx += 105;
       });
 
-      // 横軸
       ctx.strokeStyle = '#233047';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(40, axisY); ctx.lineTo(width - 40, axisY); ctx.stroke();
 
-      // 0年基準線
+      const startTick = Math.ceil(minY / cfg.unitYears);
+      const endTick = Math.floor(maxY / cfg.unitYears);
+      if (endTick - startTick <= 260) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '10px "Noto Sans JP", sans-serif';
+        ctx.textAlign = 'center';
+        for (let t = startTick; t <= endTick; t++) {
+          if (t === 0) continue;
+          const tx = zeroX + t * cfg.unitYears * pxPerYear;
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(tx, axisY - 5); ctx.lineTo(tx, axisY + 5); ctx.stroke();
+          ctx.fillText(`${t > 0 ? '+' : ''}${t}${cfg.tickLabel.slice(-1)}`, tx, axisY + 18);
+        }
+        ctx.textAlign = 'left';
+      }
+
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(zeroX, 86); ctx.lineTo(zeroX, height - 24); ctx.stroke();
@@ -802,7 +863,6 @@
           ? axisY - AXIS_CLEARANCE - (layout.lane + 1) * CARD_H - layout.lane * LANE_GAP_Y
           : axisY + AXIS_CLEARANCE + layout.lane * (CARD_H + LANE_GAP_Y);
 
-        // 接続線
         ctx.strokeStyle = st.canvasBorder;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -810,11 +870,9 @@
         ctx.lineTo(layout.anchorX, layout.side === 'top' ? cardY + CARD_H : cardY);
         ctx.stroke();
 
-        // 軸上の丸
         ctx.fillStyle = st.dot;
         ctx.beginPath(); ctx.arc(layout.anchorX, axisY, 5, 0, Math.PI * 2); ctx.fill();
 
-        // カード
         roundRect(ctx, cardX, cardY, CARD_W, CARD_H, 12);
         ctx.fillStyle = st.canvasBg; ctx.fill();
         ctx.strokeStyle = st.canvasBorder; ctx.lineWidth = 1.5; ctx.stroke();
@@ -844,7 +902,7 @@
 
       const a = document.createElement('a');
       a.href = c.toDataURL('image/png');
-      a.download = `${p.name}_年表.png`;
+      a.download = `${p.name}_${cfg.label}_年表.png`;
       a.click();
       showToast('PNG画像を書き出しました');
     }
@@ -941,6 +999,7 @@
 
     function renderAll(centerOnZero = false) {
       document.getElementById('btnToggleAbbrev').textContent = abbrevYears ? '年表記: 中略' : '年表記: 標準';
+      document.getElementById('scaleSelect').value = displayScale;
       renderProjectSelect();
       renderCharFilter();
       renderTimeline(centerOnZero);
@@ -962,6 +1021,7 @@
 
       const prefs = loadPrefs();
       abbrevYears = Boolean(prefs.abbrevYears);
+      displayScale = SCALE_CONFIG[prefs.displayScale] ? prefs.displayScale : 'year';
       const restored = projects.find(p => p.id === prefs.lastProjectId) || projects[0];
       currentProjectId = restored.id;
       selectedEventId = restored.events.find(e => e.id === prefs.lastEventId)?.id || restored.events[0]?.id || null;
@@ -996,10 +1056,16 @@
         p.events.sort((a, b) => toYears(a) - toYears(b));
         scheduleSave(); renderTimeline(false); showToast('時系列順に整列しました');
       });
+      document.getElementById('scaleSelect').addEventListener('change', (e) => {
+        displayScale = SCALE_CONFIG[e.target.value] ? e.target.value : 'year';
+        savePrefs({ displayScale });
+        renderTimeline(true);
+      });
       document.getElementById('btnToggleAbbrev').addEventListener('click', () => {
         abbrevYears = !abbrevYears;
         savePrefs({ abbrevYears });
         renderAll(false);
+        showToast(abbrevYears ? '年表記を中略に切り替えました' : '年表記を標準に切り替えました');
       });
       document.getElementById('filterChar').addEventListener('change', () => renderTimeline(false));
       document.getElementById('filterStatus').addEventListener('change', () => renderTimeline(false));
